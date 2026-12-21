@@ -20,7 +20,6 @@ import {
 import { feelCell } from '$lib/prompt';
 import { workoutMarkdown, workoutSummary } from '$lib/run-workout';
 import type { RouteAnalytics } from '$lib/splits';
-import { parseStrengthNotes } from '$lib/strength';
 import type { BodyArea } from '$lib/body-scores';
 import type { ActivityGroupInfo, PlanWeek, RunRecord } from '$lib/types';
 import { hasFeel } from '$lib/feel';
@@ -31,21 +30,16 @@ export { hasFeel };
 
 /**
  * No scores and no real write-up yet — still waiting on After an activity.
- * Run/walk: non-import notes or feel fields count. Strength: structured lift log
- * in notes (parsed exercises) or effort / legs / energy — plan-only text in notes
- * does not count without a logged lift list.
+ * Run/walk: non-import notes or feel fields count. Strength: subjective feel only
+ * (effort / legs / energy) — logged sets in notes do not clear the debrief queue.
  */
 export function stillNeedsDebrief(r: RunRecord): boolean {
 	const t = normalizeActivityType(r.activity_type);
+	if (t === 'strength') return !hasFeel(r);
 	if (r.effort != null || r.legs != null || r.energy != null) return false;
 	if (showsFeel(t, 'body') && r.body_scores.length > 0) return false;
 	if (showsFeel(t, 'wanted_faster') && r.wanted_faster != null) return false;
 	if (showsField(t, 'surface') && (r.surface ?? '').trim() !== '') return false;
-	if (t === 'strength') {
-		const { exercises } = parseStrengthNotes(r.notes);
-		if (exercises.length > 0) return false;
-		return true;
-	}
 	const notes = (r.notes ?? '').trim();
 	return !notes || isImportNote(notes);
 }

@@ -6,6 +6,7 @@ import type { FuelEntry } from '$lib/fuel';
 import type { GearContext, GearKind, GearKindMeta, GearWear } from '$lib/gear';
 import type { RouteAnalytics } from '$lib/splits';
 import type { UpdateRunInput } from '$lib/run-input';
+import type { StrengthExercise } from '$lib/strength';
 import type { ActivityGroupInfo, RunWithMap, SessionRouteRef } from '$lib/types';
 import type { GpsRepairRouteOption } from '../GpsRepair';
 
@@ -37,4 +38,7 @@ export type ActivityDetailViewProps = {
 	> | null;
 	patchRun: (partial: Partial<UpdateRunInput>) => Promise<void>;
 	onSaveHrMax?: (hrMax: number | null) => Promise<void>;
+	workout?: boolean;
+	strengthTargets?: StrengthExercise[] | null;
+	runSlug: string;
 };

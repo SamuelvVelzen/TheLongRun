@@ -3,11 +3,16 @@ import { activityTitlePart, appHead } from '$lib/title';
 import { createFileRoute } from '@tanstack/react-router';
 import { RunDetail } from '../components/run-detail/RunDetail';
 
-type RunSearch = { edit?: boolean };
+type RunSearch = { edit?: boolean; workout?: boolean };
+
+function parseTruthyFlag(v: unknown): boolean | undefined {
+	return v === true || v === 'true' || v === 1 || v === '1' ? true : undefined;
+}
 
 export const Route = createFileRoute('/runs/$slug')({
 	validateSearch: (s: Record<string, unknown>): RunSearch => ({
-		edit: s.edit === true || s.edit === 'true' || s.edit === '1' ? true : undefined
+		edit: parseTruthyFlag(s.edit),
+		workout: parseTruthyFlag(s.workout)
 	}),
 	loader: async ({ params }) => loadRunDetail(params.slug),
 	head: ({ loaderData }) =>

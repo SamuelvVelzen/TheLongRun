@@ -1,16 +1,23 @@
 import { showsFeel } from '$lib/activity';
+import { parseDurationSeconds } from '$lib/format';
 import {
 	exerciseTotalLabel,
 	formatSetDisplay,
 	formatSetTop,
+	formatStrengthNotes,
 	topSet
 } from '$lib/strength';
+import { beginWorkoutSession } from '$lib/strength-workout';
 import { cn } from '$lib/ui';
-import { Panel, PanelTitle, Metrics } from '../../ui';
+import { useNavigate } from '@tanstack/react-router';
+import { Icon } from '../../Icon';
+import { Button, Panel, PanelTitle, Metrics } from '../../ui';
+import { compactIconButtonClass } from '../../ui/IconButtons';
 import { FeelTile } from '../FeelTile';
 import type { ActivityDetailViewProps } from '../detail-types';
 import { DetailNotesPanel } from './DetailNotesPanel';
 import { DetailPrimaryMetrics } from './DetailPrimaryMetrics';
+import { StrengthWorkoutPanel } from './StrengthWorkoutPanel';
 
 export function StrengthDetail(props: ActivityDetailViewProps) {
 	const {
@@ -25,8 +32,40 @@ export function StrengthDetail(props: ActivityDetailViewProps) {
 		gear,
 		gearWear,
 		viewGearKind,
-		viewGearMeta
+		viewGearMeta,
+		workout,
+		strengthTargets,
+		runSlug
 	} = props;
+
+	const navigate = useNavigate();
+	const extra = strength?.extra ?? '';
+	const planTargets = strengthTargets ?? [];
+
+	function startWorkout() {
+		beginWorkoutSession(
+			r.id,
+			strength?.exercises ?? [],
+			false,
+			parseDurationSeconds(r.time) ?? 0
+		);
+		void navigate({
+			to: '/runs/$slug',
+			params: { slug: runSlug },
+			search: { workout: true }
+		});
+	}
+
+	async function patchStrengthNotes(
+		exercises: import('$lib/strength').StrengthExercise[],
+		extraText: string,
+		time?: string
+	) {
+		await patchRun({
+			notes: formatStrengthNotes(exercises, extraText),
+			...(time != null ? { time } : {})
+		});
+	}
 
 	return (
 		<>
@@ -70,11 +109,37 @@ export function StrengthDetail(props: ActivityDetailViewProps) {
 					/>
 				)}
 			</Metrics>
-			{strength && strength.exercises.length > 0 && (
+			{workout ? (
+				<StrengthWorkoutPanel
+					runId={r.id}
+					runSlug={runSlug}
+					planTargets={planTargets}
+					existingExercises={strength?.exercises ?? []}
+					existingDurationSec={parseDurationSeconds(r.time) ?? 0}
+					extra={extra}
+					authed={authed}
+					patchNotes={patchStrengthNotes}
+				/>
+			) : null}
+			{!workout && strength && strength.exercises.length > 0 && (
 				<Panel className="mb-4">
-					<div className="mb-[0.85rem] flex flex-wrap items-baseline gap-x-[0.85rem] gap-y-[0.45rem]">
-						<PanelTitle>Sets</PanelTitle>
-						<p className={cn('text-muted', 'text-[0.85rem]')}>weight, reps, or time</p>
+					<div className="mb-[0.85rem] flex items-start justify-between gap-2">
+						<div className="flex min-w-0 flex-wrap items-baseline gap-x-[0.85rem] gap-y-[0.45rem]">
+							<PanelTitle>Sets</PanelTitle>
+							<p className={cn('text-muted', 'text-[0.85rem]')}>weight, reps, or time</p>
+						</div>
+						{authed ? (
+							<Button
+								type="button"
+								variant="ghost"
+								className={compactIconButtonClass}
+								aria-label="Track workout"
+								title="Track workout"
+								onClick={startWorkout}
+							>
+								<Icon name="strength" size={16} />
+							</Button>
+						) : null}
 					</div>
 					<div className="hidden grid-cols-[minmax(6rem,1.4fr)_2fr_auto_auto] items-center gap-x-[0.9rem] gap-y-1.5 border-b border-line py-[0.32rem] pb-1.5 text-[0.72rem] tracking-[0.06em] text-muted uppercase sm:grid">
 						<span>Exercise</span>

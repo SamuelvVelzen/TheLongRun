@@ -7,6 +7,7 @@ import { runToActivityForm, toUpdateRunInput } from '$lib/activity-form';
 import { HABIT_PLACEHOLDERS, withHabitDefaults } from '$lib/activity-habits';
 import { useAuthed, useBodyAreas } from '$lib/auth';
 import { bodyScoreRows } from '$lib/body-scores';
+import { parseDurationSeconds } from '$lib/format';
 import { gearKindForActivity, gearMetaForActivity } from '$lib/gear';
 import {
 	createActivityGroupFn,
@@ -16,10 +17,15 @@ import {
 	type UpdateRunInput
 } from '$lib/server/functions';
 import { parseStrengthNotes } from '$lib/strength';
+import {
+	beginWorkoutSession,
+	clearWorkoutSessionKeys,
+	loadStrengthTargets
+} from '$lib/strength-workout';
 import { activityTitlePart } from '$lib/title';
 import { cn } from '$lib/ui';
 import { Link, useRouter, getRouteApi  } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityForm } from '../ActivityForm';
 import { EditButton, TrashIcon } from '../DeleteButton';
 import { FeelAiDialog } from '../FeelAiDialog';
@@ -67,8 +73,10 @@ export function RunDetail() {
 	const authed = useAuthed();
 	const bodyAreas = useBodyAreas();
 	const snack = useSnackbar();
-	const { edit: editFromSearch } = runDetailRoute.useSearch();
+	const { edit: editFromSearch, workout: workoutFromSearch } = runDetailRoute.useSearch();
 	const editing = authed && Boolean(editFromSearch);
+	const workout = Boolean(workoutFromSearch);
+	const strengthTargets = useMemo(() => loadStrengthTargets(r.id), [r.id]);
 	/** False until a field in the edit form actually differs from its default. */
 	const [formDirty, setFormDirty] = useState(false);
 	useEffect(() => {
@@ -101,8 +109,8 @@ export function RunDetail() {
 			? Math.min(100, Math.round((r.avg_hr / r.max_hr) * 100))
 			: null;
 	const routeId = r.route ? routeIdFrom(r.route, r.strava_id) : '';
-	const strength =
-		normalizeActivityType(r.activity_type) === 'strength' ? parseStrengthNotes(r.notes) : null;
+	const isStrength = normalizeActivityType(r.activity_type) === 'strength';
+	const strength = isStrength ? parseStrengthNotes(r.notes) : null;
 	const metric = headlineMetric(r);
 	const metricSub =
 		metric.unit === '' ? 'duration' : metric.unit === 'km/h' ? 'avg km/h' : 'pace /km';
@@ -199,6 +207,7 @@ export function RunDetail() {
 						<ActivityIcon type={r.activity_type} size={14} />
 						{[
 							activityLabel(r.activity_type),
+							workout ? 'Workout in progress' : null,
 							r.day || null,
 							r.session && r.session !== 'other' ? r.session : null,
 							r.week != null ? `week ${r.week}` : null,
@@ -246,6 +255,43 @@ export function RunDetail() {
 													label: 'Feel with AI',
 													icon: <Icon name="sparkle" size={16} />,
 													onClick: () => setFeelAiOpen(true)
+												}
+											]
+										: []),
+									...(authed && isStrength && !workout
+										? [
+												{
+													label: 'Track workout',
+													icon: <Icon name="strength" size={16} />,
+													onClick: () => {
+														beginWorkoutSession(
+															r.id,
+															strength?.exercises ?? [],
+															false,
+															parseDurationSeconds(r.time) ?? 0
+														);
+														void router.navigate({
+															to: '/runs/$slug',
+															params: { slug: r.slug },
+															search: { workout: true }
+														});
+													}
+												}
+											]
+										: []),
+									...(authed && isStrength && workout
+										? [
+												{
+													label: 'Exit workout mode',
+													icon: <Icon name="close" size={16} />,
+													onClick: () => {
+														clearWorkoutSessionKeys(r.id);
+														void router.navigate({
+															to: '/runs/$slug',
+															params: { slug: r.slug },
+															search: {}
+														});
+													}
 												}
 											]
 										: []),
@@ -363,6 +409,9 @@ export function RunDetail() {
 					strength={strength}
 					patchRun={patchRun}
 					onSaveHrMax={onSaveHrMax}
+					workout={workout}
+					strengthTargets={strengthTargets}
+					runSlug={r.slug}
 				/>
 			)}
 			<Dialog

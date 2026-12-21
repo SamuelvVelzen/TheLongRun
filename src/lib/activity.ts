@@ -13,6 +13,7 @@ import {
 } from '$lib/activity-registry';
 
 export type {
+	ActivityDetailLayout,
 	ActivityField,
 	ActivityType,
 	FeelField,
@@ -23,6 +24,7 @@ export {
 	ACTIVITY_MAP_COLORS,
 	ACTIVITY_TYPES,
 	activityTypeSchema,
+	activityDetailLayout,
 	coerceActivityType,
 	recordForActivities
 } from '$lib/activity-registry';

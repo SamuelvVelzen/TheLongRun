@@ -17,8 +17,11 @@ export type ActivityFeelFlags = Record<FeelField, boolean>;
 
 export type HeadlineMode = 'pace' | 'kmh' | 'strength';
 
+export type ActivityDetailLayout = 'endurance_gps' | 'swim' | 'strength';
+
 export type ActivityDef = {
 	label: string;
+	detailLayout: ActivityDetailLayout;
 	/** Plural noun for lists, e.g. "runs". */
 	plural: string;
 	/** Singular count phrase when n === 1, e.g. "1 run". */
@@ -39,6 +42,7 @@ export type ActivityDef = {
 export const ACTIVITY_DEFS = {
 	run: {
 		label: 'Run',
+		detailLayout: 'endurance_gps',
 		plural: 'runs',
 		countOne: '1 run',
 		mapColor: '#c8f25a',
@@ -82,6 +86,7 @@ export const ACTIVITY_DEFS = {
 	},
 	walk: {
 		label: 'Walk',
+		detailLayout: 'endurance_gps',
 		plural: 'walks',
 		countOne: '1 walk',
 		mapColor: '#6ec8ff',
@@ -104,7 +109,7 @@ export const ACTIVITY_DEFS = {
 			energy: true,
 			wanted_faster: false
 		},
-		importAliases: ['walk', 'walking', 'hike', 'hiking', 'trekking', 'snowshoeing'],
+		importAliases: ['walk', 'walking'],
 		gpxType: 'walking',
 		tcxSport: 'Walking',
 		habitPlaceholder: {
@@ -112,8 +117,84 @@ export const ACTIVITY_DEFS = {
 			after: 'Cooldown stretches'
 		}
 	},
+	hike: {
+		label: 'Hike',
+		detailLayout: 'endurance_gps',
+		plural: 'hikes',
+		countOne: '1 hike',
+		mapColor: '#7dd87a',
+		mapLineEmphasis: false,
+		headlineMode: 'pace',
+		fields: {
+			distance: true,
+			pace: true,
+			hr: true,
+			elevation: true,
+			cadence: false,
+			gear: true,
+			surface: true,
+			weather: true
+		},
+		feel: {
+			effort: true,
+			body: true,
+			legs: true,
+			energy: true,
+			wanted_faster: false
+		},
+		importAliases: ['hike', 'hiking', 'trekking', 'snowshoeing'],
+		gpxType: 'hiking',
+		tcxSport: 'Hiking',
+		habitPlaceholder: {
+			before: 'Warmup stretches',
+			after: 'Cooldown stretches'
+		}
+	},
+	swim: {
+		label: 'Swim',
+		detailLayout: 'swim',
+		plural: 'swims',
+		countOne: '1 swim',
+		mapColor: '#5ce1e6',
+		mapLineEmphasis: false,
+		headlineMode: 'pace',
+		fields: {
+			distance: true,
+			pace: true,
+			hr: true,
+			elevation: false,
+			cadence: false,
+			gear: false,
+			surface: false,
+			weather: false
+		},
+		feel: {
+			effort: true,
+			body: false,
+			legs: true,
+			energy: true,
+			wanted_faster: false
+		},
+		importAliases: [
+			'swim',
+			'swimming',
+			'openwaterswim',
+			'openwaterswimming',
+			'lapswim',
+			'lapswimming',
+			'poolswim',
+			'poolswimming'
+		],
+		gpxType: 'swimming',
+		tcxSport: 'Swimming',
+		habitPlaceholder: {
+			before: 'Warmup laps / mobility',
+			after: 'Cooldown stretch / easy swim'
+		}
+	},
 	bike: {
 		label: 'Bike',
+		detailLayout: 'endurance_gps',
 		plural: 'bikes',
 		countOne: '1 bike',
 		mapColor: '#ffb36b',
@@ -160,6 +241,7 @@ export const ACTIVITY_DEFS = {
 	},
 	strength: {
 		label: 'Strength',
+		detailLayout: 'strength',
 		plural: 'strength sessions',
 		countOne: '1 strength session',
 		mapColor: '#d4a5ff',
@@ -242,6 +324,10 @@ export function importAliasMatch(v: string | null | undefined): ActivityType | n
 
 export function activityDef(type: string | null | undefined): ActivityDef {
 	return ACTIVITY_DEFS[coerceActivityType(type)];
+}
+
+export function activityDetailLayout(type: string | null | undefined): ActivityDetailLayout {
+	return activityDef(type).detailLayout;
 }
 
 export function recordForActivities<T>(factory: (type: ActivityType) => T): Record<ActivityType, T> {

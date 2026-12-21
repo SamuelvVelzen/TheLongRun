@@ -72,7 +72,7 @@ function AddActivity() {
 				title="Add activity"
 				lead={
 					<p>
-						Upload GPX or TCX (from a watch export, Strava, Komoot, etc.) or log manually.
+						Upload GPX, TCX, or FIT (Strava “original”, watch export, Komoot, etc.) or log manually.
 					</p>
 				}
 				tabs={
@@ -86,7 +86,7 @@ function AddActivity() {
 										label: (
 											<>
 												<Icon name="upload" size={15} />
-												GPX / TCX
+												GPX / TCX / FIT
 											</>
 										),
 										to: '/import',

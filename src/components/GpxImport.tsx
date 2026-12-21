@@ -6,7 +6,7 @@ import {
 	type ActivityType
 } from '$lib/activity';
 import { parseActivityFile, type ParsedGpx } from '$lib/activity-file';
-import { importGpx } from '$lib/server/functions';
+import { importGpx, previewActivityImport } from '$lib/server/functions';
 import { cn } from '$lib/ui';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
@@ -46,33 +46,46 @@ type FilePreview = {
 	warn?: string;
 };
 
+function previewFromParsed(parsed: ParsedGpx): { preview?: FilePreview; error?: string } {
+	const warn = previewWarn(parsed);
+	if (!parsed.date) {
+		if (parsed.points.length >= 2) {
+			return {
+				error: 'Track without timestamps — looks like a planned route. Save it from Routes instead.'
+			};
+		}
+		return { error: 'No date or time found in this file.' };
+	}
+	return {
+		preview: {
+			detectedRaw: parsed.detectedType,
+			resolved: importActivityType(parsed.detectedType),
+			date: parsed.date,
+			startClock: parsed.startClock,
+			distanceKm: parsed.distanceKm,
+			pointCount: parsed.points.length,
+			warn
+		}
+	};
+}
+
 function previewFromXml(xml: string): { preview?: FilePreview; error?: string } {
 	try {
-		const parsed = parseActivityFile(xml);
-		const warn = previewWarn(parsed);
-		if (!parsed.date) {
-			if (parsed.points.length >= 2) {
-				return {
-					error:
-						'Track without timestamps — looks like a planned route. Save it from Routes instead.'
-				};
-			}
-			return { error: 'No date or time found in this file.' };
-		}
-		return {
-			preview: {
-				detectedRaw: parsed.detectedType,
-				resolved: importActivityType(parsed.detectedType),
-				date: parsed.date,
-				startClock: parsed.startClock,
-				distanceKm: parsed.distanceKm,
-				pointCount: parsed.points.length,
-				warn
-			}
-		};
+		return previewFromParsed(parseActivityFile(xml));
 	} catch {
 		return { error: 'Could not read this file.' };
 	}
+}
+
+function isFitFile(name: string): boolean {
+	return /\.fit$/i.test(name);
+}
+
+async function fileToBase64(file: File): Promise<string> {
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	let bin = '';
+	for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
+	return btoa(bin);
 }
 
 function previewWarn(parsed: ParsedGpx): string | undefined {
@@ -132,9 +145,27 @@ export function GpxImport({
 			const nextPreview: Record<string, FilePreview> = {};
 			const nextErr: Record<string, string> = {};
 			for (const f of files) {
-				const xml = await f.text();
 				if (cancelled) return;
-				const { preview, error } = previewFromXml(xml);
+				let preview: FilePreview | undefined;
+				let error: string | undefined;
+				if (isFitFile(f.name)) {
+					try {
+						const parsed = await previewActivityImport({
+							data: { fitBase64: await fileToBase64(f) }
+						});
+						const out = previewFromParsed(parsed);
+						preview = out.preview;
+						error = out.error;
+					} catch {
+						error = 'Could not read this FIT file.';
+					}
+				} else {
+					const xml = await f.text();
+					if (cancelled) return;
+					const out = previewFromXml(xml);
+					preview = out.preview;
+					error = out.error;
+				}
 				if (preview) nextPreview[f.name] = preview;
 				else if (error) nextErr[f.name] = error;
 			}
@@ -151,7 +182,7 @@ export function GpxImport({
 
 	function addFiles(list: FileList | null) {
 		if (!list) return;
-		const tracks = Array.from(list).filter((f) => /\.(gpx|tcx)$/i.test(f.name));
+		const tracks = Array.from(list).filter((f) => /\.(gpx|tcx|fit)$/i.test(f.name));
 		setFiles((prev) => {
 			const names = new Set(prev.map((f) => f.name));
 			return [...prev, ...tracks.filter((f) => !names.has(f.name))];
@@ -190,9 +221,12 @@ export function GpxImport({
 			}
 			setProgress(`Importing ${i + 1} / ${files.length}: ${f.name}`);
 			try {
-				const xml = await f.text();
 				const activityType = effectiveType(f.name);
-				const res = await importGpx({ data: { xml, activityType } });
+				const res = await importGpx({
+					data: isFitFile(f.name)
+						? { fitBase64: await fileToBase64(f), activityType }
+						: { xml: await f.text(), activityType }
+				});
 				out.push({
 					name: f.name,
 					status: 'ok',
@@ -271,19 +305,19 @@ export function GpxImport({
 			>
 				<input
 					type="file"
-					accept=".gpx,.tcx,application/gpx+xml,application/vnd.garmin.tcx+xml"
+					accept=".gpx,.tcx,.fit,application/gpx+xml,application/vnd.garmin.tcx+xml,application/octet-stream"
 					multiple
 					hidden
 					onChange={(e) => addFiles(e.target.files)}
 				/>
 				<Icon name="upload" size={34} />
-				<strong>Choose GPX or TCX files</strong>
+				<strong>Choose GPX, TCX, or FIT files</strong>
 				<span className={'text-muted'}>
-					Open GPS exchange format from a watch app, Strava export, Komoot, etc. — multiple
-					files OK
+					From a watch app, Strava export, Komoot, etc. — multiple files OK
 				</span>
 				<span className={cn('text-muted', 'block text-[0.88rem]')}>
-					TCX often keeps watch distance; plain GPX is usually GPS-only.
+					FIT covers Strava “original” downloads (e.g. Apple Watch pool swim). TCX often keeps
+					watch distance; plain GPX is usually GPS-only.
 				</span>
 				<span className={cn('text-muted', 'hidden [@media(hover:hover)_and_(pointer:fine)]:block')}>
 					You can also drop files here

@@ -134,9 +134,11 @@ export function patternsEqual(a: WeekPattern, b: WeekPattern): boolean {
 
 const PREFERRED_DAYS: Record<ActivityType, Weekday[]> = {
 	run: ['Tuesday', 'Friday', 'Sunday', 'Thursday', 'Monday', 'Saturday', 'Wednesday'],
+	walk: ['Saturday', 'Monday', 'Wednesday', 'Thursday', 'Friday', 'Sunday', 'Tuesday'],
+	hike: ['Sunday', 'Saturday', 'Monday', 'Wednesday', 'Friday', 'Thursday', 'Tuesday'],
+	swim: ['Monday', 'Wednesday', 'Friday', 'Tuesday', 'Thursday', 'Saturday', 'Sunday'],
 	bike: ['Wednesday', 'Saturday', 'Monday', 'Thursday', 'Tuesday', 'Friday', 'Sunday'],
-	strength: ['Thursday', 'Monday', 'Wednesday', 'Tuesday', 'Friday', 'Saturday', 'Sunday'],
-	walk: ['Saturday', 'Monday', 'Wednesday', 'Thursday', 'Friday', 'Sunday', 'Tuesday']
+	strength: ['Thursday', 'Monday', 'Wednesday', 'Tuesday', 'Friday', 'Saturday', 'Sunday']
 };
 
 function pickDay(type: ActivityType, used: Set<Weekday>, index: number): Weekday {
@@ -180,11 +182,6 @@ function normalizeSlot(raw: unknown): WeekSlot | null {
 	const day = normalizeWeekday(o.day);
 	if (!day) return null;
 	const rawType = typeof o.activity_type === 'string' ? o.activity_type : 'run';
-	const compact = rawType
-		.trim()
-		.toLowerCase()
-		.replace(/[\s_-]/g, '');
-	if (['swim', 'swimming', 'openwaterswim', 'lapswimming'].includes(compact)) return null;
 	return compactSlot({
 		day,
 		activity_type: normalizeActivityType(rawType),

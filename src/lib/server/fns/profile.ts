@@ -120,7 +120,7 @@ ${example}
 
 Rules:
 - Copy \`id\` from the table — do not use the example id if it is not in the table. Do not copy example numbers.
-- ${feelScale()}${scoreAreas.length ? ` \`body_scores\` holds one 0–10 score per body area (runs/walks), keyed by the exact area name: ${scoreAreas.map((a) => a.area).join(', ')}.` : ''} \`wanted_faster\` is true/false.
+- ${feelScale()}${scoreAreas.length ? ` \`body_scores\` holds one 0–10 score per body area (runs/walks/hikes), keyed by the exact area name: ${scoreAreas.map((a) => a.area).join(', ')}.` : ''} \`wanted_faster\` is true/false.
 - Omit any field you have no information for; omit an activity entirely if I said nothing about it.
 - Keep \`notes\` short and in my voice (first person).
 

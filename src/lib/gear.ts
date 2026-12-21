@@ -68,7 +68,7 @@ export const GEAR_KIND_META: Record<GearKind, GearKindMeta> = {
 	},
 	walk_shoes: {
 		kind: 'walk_shoes',
-		activityTypes: ['walk'],
+		activityTypes: ['walk', 'hike'],
 		label: 'Shoes',
 		section: 'Walk',
 		itemSingular: 'pair',
@@ -103,7 +103,7 @@ export const GEAR_KIND_META: Record<GearKind, GearKindMeta> = {
 export function gearKindForActivity(activity: string | null | undefined): GearKind | null {
 	const t = normalizeActivityType(activity);
 	if (t === 'run') return 'shoes';
-	if (t === 'walk') return 'walk_shoes';
+	if (t === 'walk' || t === 'hike') return 'walk_shoes';
 	if (t === 'bike') return 'bike';
 	return null;
 }

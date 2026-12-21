@@ -9,6 +9,8 @@ const KIND_ALIASES: Record<string, GearKind> = {
 	walk_shoes: 'walk_shoes',
 	walk: 'walk_shoes',
 	walking: 'walk_shoes',
+	hike: 'walk_shoes',
+	hiking: 'walk_shoes',
 	bike: 'bike',
 	bicycle: 'bike',
 	cycling: 'bike'

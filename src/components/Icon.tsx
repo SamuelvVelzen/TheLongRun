@@ -31,6 +31,8 @@ export type IconName =
 	| 'grid'
 	| 'run'
 	| 'walk'
+	| 'hike'
+	| 'swim'
 	| 'bike'
 	| 'strength'
 	| 'skip'
@@ -240,6 +242,25 @@ function Paths({ name }: { name: IconName }) {
 					<path d="M12.2 12.6 9.6 16.6" />
 				</>
 			);
+		case 'hike':
+			return (
+				<>
+					<circle cx="12.4" cy="4.5" r="1.7" fill="currentColor" stroke="none" />
+					<path d="M9 21 11.2 13l2.2 1.8L15.4 21" />
+					<path d="M7.5 12.2 11.5 10.8l1.4-4 3.2 1.2" />
+					<path d="m5 16 3-2 2 1.5" />
+					<path d="m17 14-2.5-1.5-1.5 2.5" />
+				</>
+			);
+		case 'swim':
+			return (
+				<>
+					<path d="M3 14c2.5-1.5 4.5-1.5 7 0s4.5 1.5 7 0" />
+					<path d="M3 17.5c2.5-1.5 4.5-1.5 7 0s4.5 1.5 7 0" />
+					<circle cx="7.5" cy="9" r="2" fill="currentColor" stroke="none" />
+					<path d="M9.5 10.5 12 12l2-1" />
+				</>
+			);
 		case 'bike':
 			return (
 				<>
@@ -407,6 +428,8 @@ const ACTIVITY_ICON: Record<ActivityType | 'all', IconName> = {
 	all: 'grid',
 	run: 'run',
 	walk: 'walk',
+	hike: 'hike',
+	swim: 'swim',
 	bike: 'bike',
 	strength: 'strength'
 };

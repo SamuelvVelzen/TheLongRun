@@ -54,7 +54,7 @@ const DISTANCE_BY_KEY = new Map(BEST_EFFORT_DISTANCES.map((d) => [d.key, d]));
 
 export function supportsBestEfforts(activityType: string | null | undefined): boolean {
 	const t = normalizeActivityType(activityType);
-	return t === 'run' || t === 'walk';
+	return t === 'run' || t === 'walk' || t === 'hike';
 }
 
 export function distanceLabel(key: string): string {

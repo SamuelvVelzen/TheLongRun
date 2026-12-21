@@ -296,8 +296,15 @@ export function TimelineBody({
 	const items = collapseRuns(runs, allRuns, groups);
 	const months = groupItems(items);
 	const selected = selectedSports(sport);
-	const boardSport = !selected.includes('run') && selected.includes('walk') ? 'walk' : 'run';
-	const showBoard = sportIsAll(sport) || selected.includes('run') || selected.includes('walk');
+	const boardSport =
+		!selected.includes('run') && (selected.includes('walk') || selected.includes('hike'))
+			? 'walk'
+			: 'run';
+	const showBoard =
+		sportIsAll(sport) ||
+		selected.includes('run') ||
+		selected.includes('walk') ||
+		selected.includes('hike');
 	const boardOwners = useMemo(
 		() => effortOwnersForBoard(allRuns, groups, new Map(allRuns.map((r) => [r.id, r]))),
 		[allRuns, groups]

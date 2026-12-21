@@ -1,8 +1,8 @@
 import { ACTIVITY_TYPES, normalizeActivityType, type ActivityType } from '$lib/activity';
 import { gearKindForActivity, type GearKind } from '$lib/gear';
 
-const GEAR_SPORTS = new Set<ActivityType>(['run', 'walk', 'bike']);
-const MAP_SPORTS = new Set<ActivityType>(['run', 'walk', 'bike']);
+const GEAR_SPORTS = new Set<ActivityType>(['run', 'walk', 'hike', 'bike']);
+const MAP_SPORTS = new Set<ActivityType>(['run', 'walk', 'hike', 'bike', 'swim']);
 
 export function selectedSports(sport: string): ActivityType[] {
 	if (!sport || sport === 'all') return [];

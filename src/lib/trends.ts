@@ -46,7 +46,7 @@ const BIKE_KPH_MAX = 80;
 const WEEK_COUNT = 12;
 const RUN_SERIES_LIMIT = 16;
 const EASY_SESSIONS = new Set(['easy', 'shakeout', 'steady']);
-const PACE_SPORT_ORDER: ActivityType[] = ['run', 'walk', 'bike'];
+const PACE_SPORT_ORDER: ActivityType[] = ['run', 'walk', 'hike', 'bike'];
 
 function mondayOf(isoDate: string): Date {
 	const d = new Date(`${isoDate}T12:00:00`);
@@ -194,7 +194,7 @@ function bikeKph(run: RunRecord): number | null {
 function metricForSport(run: RunRecord, sport: ActivityType): number | null {
 	if (normalizeActivityType(run.activity_type) !== sport) return null;
 	if (sport === 'bike') return bikeKph(run);
-	if (sport === 'run' || sport === 'walk') return runPaceSecs(run);
+	if (sport === 'run' || sport === 'walk' || sport === 'hike') return runPaceSecs(run);
 	return null;
 }
 
@@ -239,7 +239,14 @@ function buildPaceSeries(runs: RunRecord[]): TrendSeries | null {
 	}));
 	const first = points[0]!;
 	const last = points[points.length - 1]!;
-	const noun = sport === 'run' ? 'runs' : sport === 'walk' ? 'walks' : 'bikes';
+	const noun =
+		sport === 'run'
+			? 'runs'
+			: sport === 'walk'
+				? 'walks'
+				: sport === 'hike'
+					? 'hikes'
+					: 'bikes';
 	const title = sport === 'bike' ? 'Bike speed' : useEasy && sport === 'run' ? 'Easy pace' : 'Pace';
 	const subtitle = useEasy
 		? `Last ${points.length} easy ${noun}`

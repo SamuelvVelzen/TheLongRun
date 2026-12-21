@@ -122,7 +122,7 @@ function avgPaceLabel(runs: RunRecord[]): string | null {
 	const paceSecs = runs
 		.filter((r) => {
 			const t = normalizeActivityType(r.activity_type);
-			return t === 'run' || t === 'walk';
+			return t === 'run' || t === 'walk' || t === 'hike';
 		})
 		.map((r) => parseDurationSeconds(r.avg_pace))
 		.filter((n): n is number => n != null && n > 0 && n < 60 * 20);

@@ -1,11 +1,19 @@
 import { normalizeActivityType, type ActivityType } from '$lib/activity';
 import { emptyActivityForm, toCreateRunInput } from '$lib/activity-form';
 import { withHabitDefaults, type ActivityHabits } from '$lib/activity-habits';
-import { dayFromIsoDate } from '$lib/format';
+import { dayFromIsoDate, parseDurationSeconds } from '$lib/format';
 import { gearKindForActivity, type GearContext, type GearKind, type GearWear } from '$lib/gear';
 import { type PlanCalendar } from '$lib/plan';
 import { createRun } from '$lib/server/functions';
-import { fillStrengthNotesFromTops, type RecentLiftTop } from '$lib/strength';
+import { parseStrengthNotes } from '$lib/strength';
+import {
+	clearPendingPlanStrength,
+	readPendingPlanStrength,
+	beginWorkoutSession,
+	saveStrengthTargets,
+	strengthNotesAtWorkoutStart,
+	strengthWorkoutSeedFromPlan
+} from '$lib/strength-workout';
 import type { PlanWeek } from '$lib/types';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { ActivityForm } from './ActivityForm';
@@ -18,6 +26,7 @@ export type LogFormPrefill = {
 	time?: string;
 	start?: string;
 	notes?: string;
+	fromPlan?: boolean;
 };
 
 export function LogForm({
@@ -27,7 +36,6 @@ export function LogForm({
 	calendar,
 	habits,
 	prefill,
-	strengthTops = [],
 	onDirtyChange,
 	onIntentionalLeave
 }: {
@@ -37,7 +45,6 @@ export function LogForm({
 	calendar: PlanCalendar;
 	habits: ActivityHabits;
 	prefill?: LogFormPrefill;
-	strengthTops?: RecentLiftTop[];
 	onDirtyChange?: (dirty: boolean) => void;
 	/** Called immediately before the form navigates away on purpose, so a parent leave guard allows it. */
 	onIntentionalLeave?: () => void;
@@ -46,7 +53,12 @@ export function LogForm({
 	const navigate = useNavigate();
 	const snack = useSnackbar();
 	const todayIso = new Date().toISOString().slice(0, 10);
-	const fromPlan = prefill?.activityType === 'strength';
+	const fromPlan = prefill?.activityType === 'strength' && prefill.fromPlan === true;
+	const planPending = fromPlan ? readPendingPlanStrength() : null;
+	const workoutSeed =
+		fromPlan && planPending
+			? strengthWorkoutSeedFromPlan(planPending.detail, planPending.exercises)
+			: null;
 	const dateValue = prefill?.date || todayIso;
 	const activityType = prefill?.activityType ?? 'run';
 	const derivedDay = dayFromIsoDate(dateValue);
@@ -64,7 +76,7 @@ export function LogForm({
 				? 'quality'
 				: 'easy';
 	const gearKind = gearKindForActivity(activityType);
-	const notes = fromPlan ? fillStrengthNotesFromTops(prefill?.notes ?? '', strengthTops) : '';
+	const notes = workoutSeed ? strengthNotesAtWorkoutStart(workoutSeed.extra) : '';
 	const ritual = withHabitDefaults(activityType, habits);
 
 	return (
@@ -80,7 +92,7 @@ export function LogForm({
 				date: dateValue,
 				activity_type: activityType,
 				session: defaultSession,
-				time: prefill?.time || '',
+				time: workoutSeed?.time || prefill?.time || '',
 				start_time: prefill?.start || '',
 				gear: gearKind ? gear[gearKind].active : '',
 				notes,
@@ -100,10 +112,28 @@ export function LogForm({
 					const input = toCreateRunInput(values);
 					const res = await createRun({ data: input });
 					await router.invalidate();
-					const goDebrief = input.session === 'race' || fromPlan;
+					if (fromPlan && workoutSeed) {
+						saveStrengthTargets(res.id, workoutSeed.targets);
+					}
+					const isStrength =
+						normalizeActivityType(input.activity_type ?? 'run') === 'strength';
+					if (isStrength) {
+						const seedExercises =
+							fromPlan && workoutSeed
+								? []
+								: parseStrengthNotes(input.notes ?? '').exercises;
+						beginWorkoutSession(
+							res.id,
+							seedExercises,
+							fromPlan,
+							parseDurationSeconds(input.time) ?? 0
+						);
+					}
+					clearPendingPlanStrength();
+					const goDebrief = input.session === 'race';
 					if (goDebrief) {
 						const debriefSearch = { tab: 'debrief' as const, id: String(res.id) };
-						snack.success(fromPlan ? 'Logged as planned' : 'Race logged', {
+						snack.success('Race logged', {
 							action: {
 								label: 'Continue debrief',
 								onClick: () => {
@@ -124,9 +154,22 @@ export function LogForm({
 							replace: true,
 							resetScroll: false
 						});
+					} else if (fromPlan) {
+						onIntentionalLeave?.();
+						snack.success('Workout started');
+						void navigate({
+							to: '/runs/$slug',
+							params: { slug: res.slug },
+							search: { workout: true },
+							replace: true
+						});
 					} else {
 						onIntentionalLeave?.();
-						router.navigate({ to: '/runs/$slug', params: { slug: res.slug } });
+						void router.navigate({
+							to: '/runs/$slug',
+							params: { slug: res.slug },
+							search: isStrength ? { workout: true } : {}
+						});
 					}
 				} catch (err) {
 					snack.error(errorMessage(err, 'Save failed'));

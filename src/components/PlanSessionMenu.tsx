@@ -7,7 +7,8 @@ import { Icon } from './Icon';
 import {
 	canLogPlannedStrength,
 	plannedSessionLogSearch,
-	plannedStrengthLogSearch
+	plannedStrengthLogSearch,
+	stashPlanStrengthSession
 } from './LogPlannedStrength';
 import { MoreMenu, type MoreMenuItem } from './MoreMenu';
 import { errorMessage, useSnackbar } from './ui';
@@ -110,6 +111,7 @@ export function PlanSessionMenu({
 						label: canLogPlannedStrength(session) ? 'Log as planned' : 'Log activity',
 						icon: <Icon name="plus" size={16} />,
 						onClick: () => {
+							if (canLogPlannedStrength(session)) stashPlanStrengthSession(session);
 							void navigate({
 								to: '/import',
 								search: canLogPlannedStrength(session)

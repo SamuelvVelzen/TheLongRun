@@ -17,6 +17,8 @@ export type AddSearch = {
 	time?: string;
 	start?: string;
 	notes?: string;
+	/** Strength started from plan — targets in sessionStorage, not notes prefill. */
+	fromPlan?: 1;
 };
 
 function isoDateParam(v: unknown): string | undefined {
@@ -45,7 +47,8 @@ export const Route = createFileRoute('/import')({
 			date: isoDateParam(s.date),
 			time: durationParam(s.time),
 			start: clockParam(s.start),
-			notes: notes || undefined
+			notes: notes || undefined,
+			fromPlan: s.fromPlan === 1 || s.fromPlan === '1' ? 1 : undefined
 		};
 	},
 	loader: () => ({ page: getLogDefaults() }),
@@ -126,7 +129,6 @@ function AddActivity() {
 									gearWear={data.gearWear}
 									calendar={data.calendar}
 									habits={data.habits}
-									strengthTops={data.strengthTops}
 									prefill={
 										prefillType
 											? {
@@ -134,7 +136,8 @@ function AddActivity() {
 													date: search.date,
 													time: search.time,
 													start: search.start,
-													notes: search.notes
+													notes: search.notes,
+													fromPlan: search.fromPlan === 1
 												}
 											: undefined
 									}

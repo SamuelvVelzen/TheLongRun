@@ -20,6 +20,7 @@ import { brouterAlongPins } from '../brouter';
 import { currentPlanWeek, loadActivityHabits, loadGear, loadFuelLog, loadSettings, loadTrainingContext, rememberGearName } from '../context';
 import { reverseGeocode } from '../geo';
 import { parseActivityFile } from '../gpx';
+import { parseFitBase64 } from '$lib/fit-parse';
 import { enrichAllGroupEfforts, listActivityGroups, membershipForRun } from '../groups';
 import { attachRouteToActivity as dbAttachRouteToActivity, getActivityRouteRef, getPlannedRoute, listPlannedRoutes } from '../planned-routes';
 import { getRouteGeoJson, routeIdForRun, saveRouteGeoJson } from '../route-analytics';
@@ -221,11 +222,26 @@ export const createRun = createServerFn({ method: 'POST' })
 		return { id: run.id, slug: run.slug };
 	});
 
+export const previewActivityImport = createServerFn({ method: 'POST' })
+	.middleware([requireAuth])
+	.validator((d: { xml?: string; fitBase64?: string }) => d)
+	.handler(async ({ data }) => {
+		if (!data.xml?.trim() && !data.fitBase64?.trim()) {
+			throw new Error('No file payload.');
+		}
+		return data.fitBase64 ? parseFitBase64(data.fitBase64) : parseActivityFile(data.xml!);
+	});
+
 export const importGpx = createServerFn({ method: 'POST' })
 	.middleware([requireAuth])
-	.validator((d: { xml: string; activityType?: string }) => d)
+	.validator((d: { xml?: string; fitBase64?: string; activityType?: string }) => d)
 	.handler(async ({ data }) => {
-		const parsed = parseActivityFile(data.xml);
+		if (!data.xml?.trim() && !data.fitBase64?.trim()) {
+			throw new Error('No file payload.');
+		}
+		const parsed = data.fitBase64
+			? parseFitBase64(data.fitBase64)
+			: parseActivityFile(data.xml!);
 		if (!parsed.date) {
 			if (parsed.points.length >= 2) {
 				throw new Error(

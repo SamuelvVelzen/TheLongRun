@@ -137,7 +137,7 @@ type TrackRollup = {
 	elapsedSeconds: number | null;
 };
 
-function rollupTrack(track: TrackSample[]): TrackRollup {
+export function rollupTrack(track: TrackSample[]): TrackRollup {
 	let distanceMeters = 0;
 	let movingSeconds = 0;
 	let elevGain = 0;
@@ -191,7 +191,7 @@ function rollupTrack(track: TrackSample[]): TrackRollup {
 	};
 }
 
-function finishParsed(
+export function finishParsed(
 	track: TrackSample[],
 	meta: {
 		date: string;
@@ -351,6 +351,13 @@ export function parseTcx(xml: string): ParsedGpx {
 		},
 		rollup
 	);
+}
+
+export function isFitBytes(bytes: ArrayBuffer | Uint8Array): boolean {
+	const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+	if (view.length < 12) return false;
+	const header = String.fromCharCode(...view.slice(8, 12));
+	return header === '.FIT';
 }
 
 /** GPX or Garmin TCX — TCX uses watch lap distance when present. */

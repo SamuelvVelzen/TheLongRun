@@ -11,6 +11,7 @@ export {
 export {
 	loadSettings,
 	saveHrMaxSetting,
+	saveWeatherHomeSetting,
 	saveWeekSetupSetting,
 	weekSetupFromSettings,
 	type AppSettings

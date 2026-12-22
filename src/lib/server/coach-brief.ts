@@ -205,14 +205,20 @@ export function forecastSectionForBrief(
 	forecast: { date: string; line: string }[],
 	weekPhrase: string,
 	hasWardrobe: boolean,
-	startTime: string | null
+	startTime: string | null,
+	locationSummary: string,
+	notes: string[]
 ): string {
-	if (!forecast.length) return '';
+	if (!forecast.length && !notes.length) return '';
 	const kitRule = hasWardrobe ? ' Use it with My clothing to suggest kit per session.' : '';
 	const when = startTime
 		? ` My sessions usually start around ${startTime} — weigh the temperature for that time of day.`
 		: '';
-	return `## Forecast (${weekPhrase}, home location, auto-fetched)
-Daily range.${when}${kitRule} Days past the forecast horizon are missing; do not guess them.
-${forecast.map((f) => `- ${f.line}`).join('\n')}`;
+	const where = locationSummary.trim() ? ` Locations: ${locationSummary.trim()}.` : '';
+	const extra = notes.filter(Boolean).map((n) => ` ${n}`).join('');
+	const lines = forecast.map((f) => `- ${f.line}`).join('\n');
+	const body = lines || '- (No forecast lines for this week.)';
+	return `## Forecast (${weekPhrase}, auto-fetched)
+Daily range.${where}${when}${kitRule} Forecasts only reach ~14 days ahead; later days in the week may be missing — do not guess them.${extra}
+${body}`;
 }

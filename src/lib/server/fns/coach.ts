@@ -35,11 +35,32 @@ import type { CreateRunInput, UpdateRunInput } from '$lib/run-input';
 import { assertCoachPlanData } from '$lib/coach/plan-data';
 import { createServerFn } from '@tanstack/react-start';
 import { requireAuth } from '../auth';
-import { loadActivityHabits, loadGear, loadFuelLog, loadWardrobe, loadSettings, loadTrainingContext, saveWeekSetupSetting, weekSetupFromSettings } from '../context';
+import {
+	loadActivityHabits,
+	loadGear,
+	loadFuelLog,
+	loadWardrobe,
+	loadSettings,
+	loadTrainingContext,
+	saveWeekSetupSetting,
+	weekSetupFromSettings
+} from '../context';
+import { saveWeatherHomeSetting } from '../settings-store';
+import {
+	habitualLocationsByWeekday,
+	resolvePlanWeekLocations,
+	suggestHomeFromRuns
+} from '$lib/weekday-locations';
+import { forwardGeocode } from '../geo';
 import { listActivityGroups } from '../groups';
 import { listPlannedRoutes, listPlanRouteRefs } from '../planned-routes';
 import { listRuns } from '../runs';
-import { fetchDailyForecast, formatDailyForecast } from '../weather';
+import {
+	buildLocationSummaryFromMap,
+	fetchWeeklyForecastByDayLocations,
+	formatDailyForecast,
+	FORECAST_MAX_DAYS_AHEAD
+} from '../weather';
 import { attachPlanRoutes } from '../run-orchestration';
 import { byDateNewestFirst } from '../run-sort';
 import { fuelRunRefs } from '../fuel-prompt';
@@ -171,17 +192,42 @@ ${formatUnplannedBrief(targetView.unplanned)}`
 			return isoDateLocal(end);
 		})();
 		const hasWardrobe = wardrobeHasItems(wardrobe);
-		const forecast = (await fetchDailyForecast(weekStartIso, weekEndIso)).map((f) => {
+		const weekdayHabits = habitualLocationsByWeekday(allRuns, todayIso);
+		const homeUnset = !settings.weatherHome;
+		const byDate = resolvePlanWeekLocations(weekStartIso, weekEndIso, {
+			overrides: thisSetup.dayLocations,
+			habits: weekdayHabits,
+			home: settings.weatherHome,
+			serverFallbackLabel: homeUnset ? 'Built-in fallback (Netherlands)' : undefined
+		});
+		const locationSummary = buildLocationSummaryFromMap(weekStartIso, weekEndIso, byDate);
+		const weekForecast = await fetchWeeklyForecastByDayLocations({
+			weekStartIso,
+			weekEndIso,
+			byDate,
+			locationSummary,
+			homeUnset
+		});
+		const forecast = weekForecast.forecasts.map((f) => {
 			const weekday = new Date(`${f.date}T12:00:00`).toLocaleDateString('en-GB', {
 				weekday: 'long'
 			});
 			return { date: f.date, line: `${weekday} ${f.date}: ${formatDailyForecast(f)}` };
 		});
+		const horizonSkips = weekForecast.skipped.filter((s) => s.reason === 'horizon');
+		const forecastNotes = [
+			weekForecast.homeUnsetNote ?? '',
+			horizonSkips.length
+				? `No forecast for ${horizonSkips.map((s) => s.date).join(', ')} (beyond ${FORECAST_MAX_DAYS_AHEAD} days).`
+				: ''
+		];
 		const forecastSection = forecastSectionForBrief(
 			forecast,
 			weekPhrase,
 			hasWardrobe,
-			typicalStartTime(allRuns)
+			typicalStartTime(allRuns),
+			weekForecast.locationSummary,
+			forecastNotes
 		);
 		const wardrobeSection = formatWardrobeSection(wardrobe);
 		const wardrobeBit = hasWardrobe
@@ -338,6 +384,51 @@ export const getWeekPattern = createServerFn({ method: 'GET' }).handler(async ()
 	const s = await loadSettings();
 	return weekSetupFromSettings(s);
 });
+
+export const getWeatherHome = createServerFn({ method: 'GET' }).handler(async () => {
+	const s = await loadSettings();
+	return { weatherHome: s.weatherHome };
+});
+
+export const getCoachLocationContext = createServerFn({ method: 'GET' }).handler(async () => {
+	const [settings, runs] = await Promise.all([loadSettings(), listRuns()]);
+	return {
+		weatherHome: settings.weatherHome,
+		habitRuns: runs.map((r) => ({ date: r.date, place: r.place, country: r.country }))
+	};
+});
+
+export const suggestWeatherHome = createServerFn({ method: 'GET' }).handler(async () => {
+	const runs = await listRuns();
+	return { suggestion: suggestHomeFromRuns(runs) };
+});
+
+export const verifyPlaceGeocode = createServerFn({ method: 'POST' })
+	.validator((d: { city: string; country: string }) => {
+		const city = String(d.city ?? '').trim();
+		const country = String(d.country ?? '').trim();
+		if (!city || !country) throw new Error('City and country are required.');
+		return { city, country };
+	})
+	.handler(async ({ data }) => {
+		const hit = await forwardGeocode(data.city, data.country);
+		if (!hit) return { ok: false as const };
+		return { ok: true as const, display: hit.display };
+	});
+
+export const saveWeatherHome = createServerFn({ method: 'POST' })
+	.middleware([requireAuth])
+	.validator((d: { city: string; country: string } | null) => {
+		if (d == null) return null;
+		const city = String(d.city ?? '').trim();
+		const country = String(d.country ?? '').trim();
+		if (!city || !country) return null;
+		return { city, country };
+	})
+	.handler(async ({ data }) => {
+		const weatherHome = await saveWeatherHomeSetting(data);
+		return { weatherHome };
+	});
 
 export const saveWeekPattern = createServerFn({ method: 'POST' })
 	.middleware([requireAuth])

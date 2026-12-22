@@ -1,5 +1,11 @@
 import type { RunRecord } from '$lib/types';
 import { normalizeStartTime, parseDurationSeconds } from '$lib/format';
+import {
+	datesInRange,
+	summarizeWeekLocations,
+	type ResolvedDayLocation
+} from '$lib/weekday-locations';
+import { forwardGeocode } from './geo';
 import { getRouteGeoJson, routeIdForRun } from './route-analytics';
 
 /** Athlete default from typical route centroid (Harderwijk / Flevoland area, NL). Override with DEFAULT_LAT / DEFAULT_LON. */
@@ -398,36 +404,20 @@ export type DailyForecast = {
 	condition: string;
 };
 
-/** Open-Meteo only forecasts ~16 days out. */
-const FORECAST_HORIZON_DAYS = 15;
+/** User-facing copy in Coach UI. */
+export const FORECAST_MAX_DAYS_AHEAD = 14;
 
-/**
- * Daily forecast at the home location for each date in [startIso, endIso] that is today or later
- * and within the forecast horizon. Empty on failure — callers treat the forecast as optional.
- */
-export async function fetchDailyForecast(
+/** Open-Meteo practical horizon (aligned with FORECAST_MAX_DAYS_AHEAD). */
+const FORECAST_HORIZON_DAYS = FORECAST_MAX_DAYS_AHEAD;
+
+type DailyApi = { daily?: Record<string, (number | string | null)[] | undefined> };
+
+function parseDailyRange(
+	data: DailyApi,
 	startIso: string,
 	endIso: string
-): Promise<DailyForecast[]> {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(startIso) || !/^\d{4}-\d{2}-\d{2}$/.test(endIso)) return [];
-	const startOffset = Math.max(0, daysFromToday(startIso));
-	const endOffset = Math.min(FORECAST_HORIZON_DAYS, daysFromToday(endIso));
-	if (endOffset < startOffset) return [];
-	const { lat, lon } = await getDefaultLocation();
-	const daily =
-		'temperature_2m_min,temperature_2m_max,apparent_temperature_min,apparent_temperature_max,precipitation_probability_max,wind_speed_10m_max,weather_code';
-	const url =
-		`${FORECAST_URL}?latitude=${lat}&longitude=${lon}&timezone=auto` +
-		`&forecast_days=${endOffset + 1}&daily=${daily}`;
-	type Daily = { daily?: Record<string, (number | string | null)[] | undefined> };
-	let data: Daily | null = null;
-	try {
-		const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
-		if (res.ok) data = (await res.json()) as Daily;
-	} catch {
-		return [];
-	}
-	const d = data?.daily;
+): DailyForecast[] {
+	const d = data.daily;
 	const times = (d?.time ?? []) as string[];
 	const num = (key: string, i: number): number | null => {
 		const v = d?.[key]?.[i];
@@ -449,6 +439,164 @@ export async function fetchDailyForecast(
 		});
 	}
 	return out;
+}
+
+async function fetchDailyForecastAt(
+	startIso: string,
+	endIso: string,
+	lat: number,
+	lon: number
+): Promise<DailyForecast[]> {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(startIso) || !/^\d{4}-\d{2}-\d{2}$/.test(endIso)) return [];
+	const startOffset = Math.max(0, daysFromToday(startIso));
+	const endOffset = Math.min(FORECAST_HORIZON_DAYS, daysFromToday(endIso));
+	if (endOffset < startOffset) return [];
+	const daily =
+		'temperature_2m_min,temperature_2m_max,apparent_temperature_min,apparent_temperature_max,precipitation_probability_max,wind_speed_10m_max,weather_code';
+	const url =
+		`${FORECAST_URL}?latitude=${lat}&longitude=${lon}&timezone=auto` +
+		`&forecast_days=${endOffset + 1}&daily=${daily}`;
+	let data: DailyApi | null = null;
+	try {
+		const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+		if (res.ok) data = (await res.json()) as DailyApi;
+	} catch {
+		return [];
+	}
+	return data ? parseDailyRange(data, startIso, endIso) : [];
+}
+
+/**
+ * Daily forecast for [startIso, endIso] at lat/lon.
+ * Empty on failure — callers treat the forecast as optional.
+ */
+export async function fetchDailyForecast(
+	startIso: string,
+	endIso: string,
+	lat: number,
+	lon: number
+): Promise<DailyForecast[]> {
+	return fetchDailyForecastAt(startIso, endIso, lat, lon);
+}
+
+export type PlanWeekForecastSkip = { date: string; reason: 'horizon' | 'geocode' };
+
+export type PlanWeekForecastResult = {
+	forecasts: DailyForecast[];
+	locationSummary: string;
+	skipped: PlanWeekForecastSkip[];
+	homeUnsetNote: string | null;
+};
+
+function batchDatesByKey(
+	dates: string[],
+	byDate: Map<string, ResolvedDayLocation>,
+	coords: Map<string, { lat: number; lon: number }>
+): { key: string; dates: string[]; start: string; end: string }[] {
+	const batches: { key: string; dates: string[]; start: string; end: string }[] = [];
+	for (const iso of dates) {
+		const loc = byDate.get(iso);
+		if (!loc) continue;
+		const placeKey = `${loc.city}\0${loc.country}\0${loc.source}`;
+		const c = coords.get(placeKey);
+		if (!c) continue;
+		const coordKey = `${c.lat},${c.lon}`;
+		const last = batches[batches.length - 1];
+		if (last && last.key === coordKey) {
+			last.dates.push(iso);
+			last.end = iso;
+			continue;
+		}
+		batches.push({ key: coordKey, dates: [iso], start: iso, end: iso });
+	}
+	return batches;
+}
+
+/**
+ * Per-calendar-day locations → geocode → batched Open-Meteo daily forecasts.
+ */
+export async function fetchWeeklyForecastByDayLocations(opts: {
+	weekStartIso: string;
+	weekEndIso: string;
+	byDate: Map<string, ResolvedDayLocation>;
+	locationSummary: string;
+	homeUnset: boolean;
+}): Promise<PlanWeekForecastResult> {
+	const dates = datesInRange(opts.weekStartIso, opts.weekEndIso);
+	const skipped: PlanWeekForecastSkip[] = [];
+	const coords = new Map<string, { lat: number; lon: number }>();
+	const defaultLoc = await getDefaultLocation();
+
+	for (const iso of dates) {
+		const offset = daysFromToday(iso);
+		if (offset > FORECAST_HORIZON_DAYS) {
+			skipped.push({ date: iso, reason: 'horizon' });
+		}
+	}
+
+	for (const iso of dates) {
+		if (skipped.some((s) => s.date === iso && s.reason === 'horizon')) continue;
+		const loc = opts.byDate.get(iso);
+		if (!loc) continue;
+		const placeKey = `${loc.city}\0${loc.country}\0${loc.source}`;
+		if (coords.has(placeKey)) continue;
+		if (loc.source === 'server') {
+			coords.set(placeKey, { lat: defaultLoc.lat, lon: defaultLoc.lon });
+			continue;
+		}
+		const geo = await forwardGeocode(loc.city, loc.country);
+		if (geo) coords.set(placeKey, { lat: geo.lat, lon: geo.lon });
+		else skipped.push({ date: iso, reason: 'geocode' });
+	}
+
+	const forecastByDate = new Map<string, DailyForecast>();
+	const batches = batchDatesByKey(
+		dates.filter((d) => !skipped.some((s) => s.date === d && s.reason === 'horizon')),
+		opts.byDate,
+		coords
+	);
+
+	for (const batch of batches) {
+		const slice = batch.dates.filter(
+			(d) => !skipped.some((s) => s.date === d && s.reason === 'geocode')
+		);
+		if (!slice.length) continue;
+		const first = opts.byDate.get(slice[0]!);
+		if (!first) continue;
+		const placeKey = `${first.city}\0${first.country}\0${first.source}`;
+		const c = coords.get(placeKey);
+		if (!c) continue;
+		const rows = await fetchDailyForecastAt(batch.start, batch.end, c.lat, c.lon);
+		for (const row of rows) forecastByDate.set(row.date, row);
+	}
+
+	const forecasts = dates
+		.map((d) => forecastByDate.get(d))
+		.filter((f): f is DailyForecast => f != null);
+
+	const geocodeFailed = skipped.some((s) => s.reason === 'geocode');
+
+	return {
+		forecasts,
+		locationSummary: opts.locationSummary,
+		skipped,
+		homeUnsetNote:
+			opts.homeUnset && !opts.byDate.size
+				? 'Home not set in Profile — forecast uses the built-in Netherlands fallback and may be wrong.'
+				: opts.homeUnset
+					? 'Home not set in Profile — weekdays without log habits use the built-in Netherlands fallback (unless the host sets DEFAULT_LAT/LON).'
+					: geocodeFailed
+						? 'Some cities could not be resolved — kit for those days: use your judgment.'
+						: null
+	};
+}
+
+export function buildLocationSummaryFromMap(
+	weekStartIso: string,
+	weekEndIso: string,
+	byDate: Map<string, ResolvedDayLocation>
+): string {
+	return summarizeWeekLocations(weekStartIso, weekEndIso, byDate);
 }
 
 /** e.g. `8–15°C (feels 5–13°C), showers, rain chance 60%, wind up to 25 km/h`. */

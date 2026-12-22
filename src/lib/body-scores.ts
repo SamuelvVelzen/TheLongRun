@@ -168,3 +168,51 @@ export function bodyScoreTracks(
 	}
 	return [...tracks.values()];
 }
+
+export const BODY_SCORE_CHART_LIMIT = 16;
+
+export type BodyScoreChart = {
+	values: number[];
+	tips: { label: string; display: string }[];
+	latest: string;
+	delta: string | null;
+	slugs: (string | undefined)[];
+};
+
+function formatScoreDelta(first: number, last: number): string {
+	const diff = last - first;
+	if (Math.abs(diff) < 0.05) return '→';
+	return `${diff > 0 ? '↑' : '↓'}${Math.abs(diff)}`;
+}
+
+export function bodyScoreTrackForNote(
+	note: { id: string; area: string },
+	tracks: BodyScoreTrack[]
+): BodyScoreTrack | undefined {
+	const byId = tracks.find((t) => t.key === note.id);
+	if (byId) return byId;
+	const areaKey = `area:${note.area.trim().toLowerCase()}`;
+	return tracks.find((t) => t.key === areaKey);
+}
+
+export function bodyScoreChartFromTrack(
+	track: BodyScoreTrack | undefined,
+	limit = BODY_SCORE_CHART_LIMIT
+): BodyScoreChart | null {
+	if (!track?.points.length) return null;
+	const rows = track.points.slice(-limit);
+	const values = rows.map((p) => p.score);
+	const tips = rows.map((p) => ({
+		label: p.date.slice(5),
+		display: `${p.score}/10`
+	}));
+	const first = values[0]!;
+	const last = values[values.length - 1]!;
+	return {
+		values,
+		tips,
+		latest: String(last),
+		delta: values.length >= 2 ? formatScoreDelta(first, last) : null,
+		slugs: rows.map((p) => p.slug)
+	};
+}

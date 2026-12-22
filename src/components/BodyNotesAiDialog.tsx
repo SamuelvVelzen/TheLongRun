@@ -1,4 +1,5 @@
 import { applyBodyImport, type BodyNotes, type BodySuggestion } from '$lib/body-notes';
+import type { BodyNoteRevision } from '$lib/body-notes-history';
 import { buildBodyNotesPrompt, injectBodyNotesExtra } from '$lib/body-notes-prompt';
 import { parseBodyNotesReplyText, planBodyNotesImport } from '$lib/body-notes-schema';
 import { isoDateLocal } from '$lib/date-range';
@@ -13,12 +14,14 @@ import { Button, Checkbox, Dialog, useDiscardGuard } from './ui';
 export function BodyNotesAiDialog({
 	open,
 	body,
+	bodyNoteRevisions = [],
 	busy,
 	onClose,
 	onSave
 }: {
 	open: boolean;
 	body: BodyNotes;
+	bodyNoteRevisions?: BodyNoteRevision[];
 	busy: boolean;
 	onClose: () => void;
 	onSave: (next: BodyNotes, okMessage: string) => Promise<boolean>;
@@ -33,7 +36,10 @@ export function BodyNotesAiDialog({
 		setPicked(new Set());
 	}, [open]);
 
-	const template = useMemo(() => buildBodyNotesPrompt(body, isoDateLocal(new Date())), [body]);
+	const template = useMemo(
+		() => buildBodyNotesPrompt(body, isoDateLocal(new Date()), bodyNoteRevisions),
+		[body, bodyNoteRevisions]
+	);
 	const prompt = injectBodyNotesExtra(template, extra);
 
 	async function save() {

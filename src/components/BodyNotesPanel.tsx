@@ -9,10 +9,20 @@ import {
 	type BodyNotes,
 	type BodyNoteStatus
 } from '$lib/body-notes';
+import {
+	groupRevisionsByNoteId,
+	type BodyNoteRevision,
+	type BodyNoteRevisionSource
+} from '$lib/body-notes-history';
+import {
+	bodyScoreChartFromTrack,
+	bodyScoreTrackForNote,
+	type BodyScoreTrack
+} from '$lib/body-scores';
 import { saveBodyNotes } from '$lib/server/functions';
 import { cn } from '$lib/ui';
 import { useRouter } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { BodyNoteLine } from './BodyNoteParts';
 import { EditButton, TrashIcon } from './DeleteButton';
@@ -163,10 +173,24 @@ function BodyNoteDialog({
 	);
 }
 
-export function BodyNotesPanel({ initial, authed }: { initial: BodyNotes; authed: boolean }) {
+export function BodyNotesPanel({
+	initial,
+	authed,
+	bodyScoreTracks = [],
+	bodyNoteRevisions = []
+}: {
+	initial: BodyNotes;
+	authed: boolean;
+	bodyScoreTracks?: BodyScoreTrack[];
+	bodyNoteRevisions?: BodyNoteRevision[];
+}) {
 	const router = useRouter();
 	const snack = useSnackbar();
 	const [body, setBody] = useState(initial);
+	const revisionsByNote = useMemo(
+		() => groupRevisionsByNoteId(bodyNoteRevisions),
+		[bodyNoteRevisions]
+	);
 	const [busy, setBusy] = useState(false);
 	const [editing, setEditing] = useState<BodyNote | null>(null);
 	const [adding, setAdding] = useState(false);
@@ -177,10 +201,14 @@ export function BodyNotesPanel({ initial, authed }: { initial: BodyNotes; authed
 		setBody(initial);
 	}, [initial]);
 
-	async function persist(notes: BodyNote[], okMessage: string): Promise<boolean> {
+	async function persist(
+		notes: BodyNote[],
+		okMessage: string,
+		source: BodyNoteRevisionSource = 'manual'
+	): Promise<boolean> {
 		setBusy(true);
 		try {
-			const saved = await saveBodyNotes({ data: { notes } });
+			const saved = await saveBodyNotes({ data: { notes, source } });
 			setBody(saved);
 			snack.success(okMessage);
 			await router.invalidate();
@@ -205,10 +233,17 @@ export function BodyNotesPanel({ initial, authed }: { initial: BodyNotes; authed
 	const open = body.notes.filter((n) => n.status !== 'resolved');
 	const resolved = body.notes.filter((n) => n.status === 'resolved');
 
+	function scoreChartFor(n: BodyNote) {
+		const track = bodyScoreTrackForNote(n, bodyScoreTracks);
+		return bodyScoreChartFromTrack(track) ?? null;
+	}
+
 	const row = (n: BodyNote) => (
 		<div key={n.id} className="border-b border-line last:border-b-0">
 			<BodyNoteLine
 				note={n}
+				scoreChart={scoreChartFor(n)}
+				revisions={revisionsByNote.get(n.id)}
 				actions={
 					authed ? (
 						<div className="inline-flex items-center gap-1 shrink-0">
@@ -240,10 +275,10 @@ export function BodyNotesPanel({ initial, authed }: { initial: BodyNotes; authed
 
 	return (
 		<Panel form={authed} className="mb-5">
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<PanelTitle className="m-0 mb-0 pb-0 border-b-0">Body notes</PanelTitle>
+			<div className="flex items-center justify-between gap-2">
+				<PanelTitle className="m-0 mb-0 pb-0 border-b-0 shrink-0">Body notes</PanelTitle>
 				{authed && (
-					<div className="flex flex-wrap gap-2 justify-end">
+					<div className="flex shrink-0 items-center gap-2 justify-end">
 						<IconLabelButton
 							label="Import with AI"
 							disabled={busy}
@@ -284,9 +319,10 @@ export function BodyNotesPanel({ initial, authed }: { initial: BodyNotes; authed
 				<BodyNotesAiDialog
 					open={importAi}
 					body={body}
+					bodyNoteRevisions={bodyNoteRevisions}
 					busy={busy}
 					onClose={() => setImportAi(false)}
-					onSave={(next, okMessage) => persist(next.notes, okMessage)}
+					onSave={(next, okMessage) => persist(next.notes, okMessage, 'ai')}
 				/>
 			)}
 			{authed && (

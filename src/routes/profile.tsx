@@ -48,7 +48,12 @@ function ProfilePage() {
 			<DeferredData promise={page}>
 				{(data) => (
 					<>
-						<BodyNotesPanel initial={data.body} authed={authed} />
+						<BodyNotesPanel
+							initial={data.body}
+							authed={authed}
+							bodyScoreTracks={data.bodyScoreTracks}
+							bodyNoteRevisions={data.bodyNoteRevisions}
+						/>
 						<WeatherHomePanel initial={data.weatherHome} authed={authed} />
 						<CoachNotesPanel initial={data.coachNotes} authed={authed} />
 					</>

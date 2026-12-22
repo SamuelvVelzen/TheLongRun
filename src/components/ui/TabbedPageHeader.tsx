@@ -7,17 +7,41 @@ import { PageTabs } from './PageTabs';
 import type { SegmentedOption } from './SegmentedToggle';
 import { ui } from './tokens';
 
-/** Scroll past this before hiding the title (tabs stay in the sticky band). */
-const TITLE_HIDE_AFTER = 20;
+/** Collapse title after scrolling down; expand only when nearer the top (avoids header resize ↔ scroll feedback loops). */
+const TITLE_HIDE_AFTER = 24;
+const TITLE_SHOW_BEFORE = 8;
+
+let titleCollapsedStore = false;
+let titleCollapseScrollEl: Window | HTMLElement | null = null;
+
+function nextTitleCollapsed(scrollY: number, wasCollapsed: boolean) {
+	if (wasCollapsed) return scrollY > TITLE_SHOW_BEFORE;
+	return scrollY > TITLE_HIDE_AFTER;
+}
 
 function subscribeTitleCollapse(onStoreChange: () => void) {
 	const el = getAppScrollElement() ?? window;
-	el.addEventListener('scroll', onStoreChange, { passive: true });
-	return () => el.removeEventListener('scroll', onStoreChange);
+	titleCollapseScrollEl = el;
+	const before = titleCollapsedStore;
+	titleCollapsedStore = nextTitleCollapsed(getAppScrollY(el), titleCollapsedStore);
+
+	const onScroll = () => {
+		const prev = titleCollapsedStore;
+		titleCollapsedStore = nextTitleCollapsed(getAppScrollY(el), titleCollapsedStore);
+		if (titleCollapsedStore !== prev) onStoreChange();
+	};
+
+	el.addEventListener('scroll', onScroll, { passive: true });
+	if (titleCollapsedStore !== before) onStoreChange();
+
+	return () => {
+		el.removeEventListener('scroll', onScroll);
+		if (titleCollapseScrollEl === el) titleCollapseScrollEl = null;
+	};
 }
 
 function getTitleCollapsedSnapshot() {
-	return getAppScrollY() > TITLE_HIDE_AFTER;
+	return titleCollapsedStore;
 }
 
 function getTitleCollapsedServerSnapshot() {

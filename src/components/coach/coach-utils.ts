@@ -24,8 +24,14 @@ export function withCoachSearch(
 	};
 }
 
-export function defaultQuestion(nextWeek = false): string {
-	return `What should ${nextWeek ? 'next week' : 'this week'} look like? Use the rules above. If I noted extras I'm considering, say whether to add them.`;
+export function weekPlanPhrase(week: number, dates: string): string {
+	return `week ${week} (${dates})`;
+}
+
+export function defaultQuestion(opts: { nextWeek?: boolean; week: number; dates: string }): string {
+	const planWeek = weekPlanPhrase(opts.week, opts.dates);
+	const when = opts.nextWeek ? 'next week' : 'this week';
+	return `Plan ${planWeek} — what should ${when} look like? Use the rules above. If I noted extras I'm considering, say whether to add them.`;
 }
 
 export function parseTab(v: unknown): CoachTab | undefined {

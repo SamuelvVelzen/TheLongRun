@@ -338,9 +338,13 @@ ${thisWeekLogs.map(formatRunBriefLine).join('\n')}`
 - Current week: **week ${curWeek}** of ${calendar.weekCount} (${weekRange(curWeek)}).
 - The week to plan is **week ${targetWeek}** (${weekRange(targetWeek)}) — ${weekPhrase}. In the JSON you return, set exactly \`"week": ${targetWeek}\` and \`"dates": "${weekRange(targetWeek)}"\`.`;
 
+		const planWeekLabel = `week ${targetWeek} (${weekRange(targetWeek)})`;
+
 		return tidyPrompt(
 			joinSections(
 				'# The Long Run — training context',
+				`## Plan ${planWeekLabel}
+I am asking you to plan **${planWeekLabel}**. When you start a new chat, put **${planWeekLabel}** in the chat title so I can find this plan later.`,
 				`## Coaching brief
 You are my coach for the sports I actually do — not a running-only coach. ${toward}. My pinned activities and day limits are fixed by life; everything else is yours to plan around them. You choose how many sessions of each sport I asked you to plan, which days, the session kind, distance or strength prescription, and intent. Below is my plan, my recent training with how each session felt, weekly volume across sports, and my constraints.
 

@@ -375,7 +375,12 @@ export function CoachPanels({
 	const planningNext = plan.generateWeek > plan.currentWeek;
 	const weekPhrase = planningNext ? 'next week' : 'this week';
 	const weekPhraseCap = planningNext ? 'Next week' : 'This week';
-	const defaultQ = defaultQuestion(planningNext);
+	const generateWeekDates = planWeekDateRangeShort(plan.generateWeek, plan.calendar);
+	const defaultQ = defaultQuestion({
+		nextWeek: planningNext,
+		week: plan.generateWeek,
+		dates: generateWeekDates
+	});
 	const setup: WeekSetup = { pattern: toPattern(usual), dayLimits, plannedSports, dayLocations };
 	const mixDirty = !weekSetupsEqual(setup, savedSetup);
 	const setupChangeLines = mixDirty ? weekSetupChangeLines(savedSetup, setup) : [];
@@ -385,13 +390,24 @@ export function CoachPanels({
 				range: range.kind,
 				from: range.from,
 				to: range.to,
+				generateWeek: plan.generateWeek,
 				planningNext,
 				pattern: toPattern(usual),
 				dayLimits,
 				plannedSports,
 				dayLocations
 			}),
-		[range.kind, range.from, range.to, planningNext, usual, dayLimits, plannedSports, dayLocations]
+		[
+			range.kind,
+			range.from,
+			range.to,
+			plan.generateWeek,
+			planningNext,
+			usual,
+			dayLimits,
+			plannedSports,
+			dayLocations
+		]
 	);
 
 	// Leaving /coach with a dirty week setup loses the unsaved mix — confirm first.
@@ -498,7 +514,7 @@ export function CoachPanels({
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement('a');
 		a.href = url;
-		a.download = `the-long-run-context-${date}.md`;
+		a.download = `the-long-run-plan-week-${plan.generateWeek}-${date}.md`;
 		document.body.appendChild(a);
 		a.click();
 		a.remove();

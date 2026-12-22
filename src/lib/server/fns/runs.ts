@@ -46,6 +46,13 @@ export const getTimelineRuns = createServerFn({ method: 'GET' }).handler(async (
 	return assertTimelinePageData({ runs: withMap(runs, routeIds), groups, gear });
 });
 
+/** Minimal run row for the in-progress workout screen (no GPS/analytics). */
+export const getRunWorkoutCard = createServerFn({ method: 'GET' })
+	.validator((slug: string) => slug)
+	.handler(async ({ data: slug }) => {
+		return await getRun(slug);
+	});
+
 export const getRunDetail = createServerFn({ method: 'GET' })
 	.validator((slug: string) => slug)
 	.handler(async ({ data: slug }) => {

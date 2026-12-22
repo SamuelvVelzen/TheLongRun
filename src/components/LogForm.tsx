@@ -1,16 +1,14 @@
 import { normalizeActivityType, type ActivityType } from '$lib/activity';
 import { emptyActivityForm, toCreateRunInput } from '$lib/activity-form';
 import { withHabitDefaults, type ActivityHabits } from '$lib/activity-habits';
-import { dayFromIsoDate, parseDurationSeconds } from '$lib/format';
+import { dayFromIsoDate } from '$lib/format';
 import { gearKindForActivity, type GearContext, type GearKind, type GearWear } from '$lib/gear';
+import { navigateAfterCreateRun, prepareWorkoutAfterCreate } from '$lib/log-activity-flow';
 import { type PlanCalendar } from '$lib/plan';
 import { createRun } from '$lib/server/functions';
-import { parseStrengthNotes } from '$lib/strength';
 import {
 	clearPendingPlanStrength,
 	readPendingPlanStrength,
-	beginWorkoutSession,
-	saveStrengthTargets,
 	strengthNotesAtWorkoutStart,
 	strengthWorkoutSeedFromPlan
 } from '$lib/strength-workout';
@@ -18,7 +16,7 @@ import type { PlanWeek } from '$lib/types';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { ActivityForm } from './ActivityForm';
 import { Icon } from './Icon';
-import { IconLabelLink, errorMessage, useSnackbar } from './ui';
+import { Button, IconLabelLink, errorMessage, useSnackbar } from './ui';
 
 export type LogFormPrefill = {
 	activityType?: ActivityType;
@@ -37,7 +35,8 @@ export function LogForm({
 	habits,
 	prefill,
 	onDirtyChange,
-	onIntentionalLeave
+	onIntentionalLeave,
+	onBackToLiveWorkout
 }: {
 	week: PlanWeek | null;
 	gear: GearContext;
@@ -48,6 +47,7 @@ export function LogForm({
 	onDirtyChange?: (dirty: boolean) => void;
 	/** Called immediately before the form navigates away on purpose, so a parent leave guard allows it. */
 	onIntentionalLeave?: () => void;
+	onBackToLiveWorkout?: () => void;
 }) {
 	const router = useRouter();
 	const navigate = useNavigate();
@@ -107,70 +107,50 @@ export function LogForm({
 					icon={<Icon name="close" size={16} />}
 				/>
 			}
+			footerExtra={
+				onBackToLiveWorkout ? (
+					<Button type="button" variant="ghost" onClick={onBackToLiveWorkout}>
+						Start live workout
+					</Button>
+				) : null
+			}
 			onSubmit={async (values) => {
 				try {
 					const input = toCreateRunInput(values);
 					const res = await createRun({ data: input });
 					await router.invalidate();
-					if (fromPlan && workoutSeed) {
-						saveStrengthTargets(res.id, workoutSeed.targets);
-					}
-					const isStrength =
-						normalizeActivityType(input.activity_type ?? 'run') === 'strength';
-					if (isStrength) {
-						const seedExercises =
-							fromPlan && workoutSeed
-								? []
-								: parseStrengthNotes(input.notes ?? '').exercises;
-						beginWorkoutSession(
-							res.id,
-							seedExercises,
-							fromPlan,
-							parseDurationSeconds(input.time) ?? 0
-						);
-					}
+					prepareWorkoutAfterCreate(res.id, input, {
+						fromPlan,
+						startWorkout: false,
+						workoutSeedTargets: workoutSeed?.targets
+					});
 					clearPendingPlanStrength();
-					const goDebrief = input.session === 'race';
-					if (goDebrief) {
-						const debriefSearch = { tab: 'debrief' as const, id: String(res.id) };
-						snack.success('Race logged', {
-							action: {
-								label: 'Continue debrief',
-								onClick: () => {
-									onIntentionalLeave?.();
+					navigateAfterCreateRun(
+						res,
+						input,
+						{ fromPlan, startWorkout: false },
+						{
+							onIntentionalLeave,
+							navigate: (opts) => {
+								if (opts.to === '/coach') {
 									void navigate({
 										to: '/coach',
-										search: debriefSearch,
-										replace: true,
-										resetScroll: false
+										search: opts.search as { tab: 'debrief'; id: string },
+										replace: opts.replace,
+										resetScroll: opts.resetScroll
 									});
+									return;
 								}
-							}
-						});
-						onIntentionalLeave?.();
-						void navigate({
-							to: '/coach',
-							search: debriefSearch,
-							replace: true,
-							resetScroll: false
-						});
-					} else if (fromPlan) {
-						onIntentionalLeave?.();
-						snack.success('Workout started');
-						void navigate({
-							to: '/runs/$slug',
-							params: { slug: res.slug },
-							search: { workout: true },
-							replace: true
-						});
-					} else {
-						onIntentionalLeave?.();
-						void router.navigate({
-							to: '/runs/$slug',
-							params: { slug: res.slug },
-							search: isStrength ? { workout: true } : {}
-						});
-					}
+								void router.navigate({
+									to: '/runs/$slug',
+									params: opts.params ?? { slug: res.slug },
+									search: opts.search,
+									replace: opts.replace
+								});
+							},
+							snack
+						}
+					);
 				} catch (err) {
 					snack.error(errorMessage(err, 'Save failed'));
 				}

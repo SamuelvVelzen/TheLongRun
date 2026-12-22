@@ -56,6 +56,7 @@ export function ActivityForm({
 	habits = emptyActivityHabits(),
 	submitLabel,
 	cancel,
+	footerExtra,
 	onDirtyChange,
 	onSubmit,
 	runSlug
@@ -70,6 +71,7 @@ export function ActivityForm({
 	habits?: ActivityHabits;
 	submitLabel: string;
 	cancel: ReactNode;
+	footerExtra?: ReactNode;
 	/** Gets called with `true` as soon as any field differs from its default. Parents use it for leave guards. */
 	onDirtyChange?: (dirty: boolean) => void;
 	onSubmit: (values: ActivityFormValues) => void | Promise<void>;
@@ -490,6 +492,7 @@ export function ActivityForm({
 			</Panel>
 
 			<Actions sticky>
+				{footerExtra}
 				{cancel}
 				<form.AppForm>
 					<form.SubmitButton stickyPrimary busyLabel="Saving…">

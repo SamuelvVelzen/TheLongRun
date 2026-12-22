@@ -1,5 +1,4 @@
-import { showsFeel } from '$lib/activity';
-import { normalizeActivityType } from '$lib/activity';
+import { normalizeActivityType, showsFeel } from '$lib/activity';
 import { HABIT_PLACEHOLDERS } from '$lib/activity-habits';
 import type { BodyScoreRow } from '$lib/body-scores';
 import type { GearContext, GearKind, GearKindMeta, GearWear } from '$lib/gear';

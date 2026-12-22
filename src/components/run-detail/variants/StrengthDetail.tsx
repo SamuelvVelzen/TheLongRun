@@ -141,38 +141,80 @@ export function StrengthDetail(props: ActivityDetailViewProps) {
 							</Button>
 						) : null}
 					</div>
-					<div className="hidden grid-cols-[minmax(6rem,1.4fr)_2fr_auto_auto] items-center gap-x-[0.9rem] gap-y-1.5 border-b border-line py-[0.32rem] pb-1.5 text-[0.72rem] tracking-[0.06em] text-muted uppercase sm:grid">
-						<span>Exercise</span>
-						<span>Sets</span>
-						<span>Top</span>
-						<span>Total</span>
+					<div
+						className={cn(
+							'hidden gap-x-3 sm:grid',
+							'grid-cols-[minmax(3.25rem,5.25rem)_minmax(0,1fr)_minmax(4.75rem,max-content)_minmax(4.25rem,max-content)]'
+						)}
+					>
+						<div className="col-span-4 grid grid-cols-subgrid items-center border-b border-line pb-1.5">
+							<span className="text-[0.72rem] tracking-[0.06em] text-muted uppercase">Exercise</span>
+							<span className="text-[0.72rem] tracking-[0.06em] text-muted uppercase">Sets</span>
+							<span className="text-right text-[0.72rem] tracking-[0.06em] text-muted uppercase">
+								Top
+							</span>
+							<span className="text-right text-[0.72rem] tracking-[0.06em] text-muted uppercase">
+								Total
+							</span>
+						</div>
+						{strength.exercises.map((ex, i) => {
+							const t = topSet(ex);
+							const rowBorder =
+								i < strength.exercises.length - 1
+									? 'border-b border-[rgba(232,240,226,0.06)]'
+									: '';
+							return (
+								<div
+									className={cn(
+										'col-span-4 grid grid-cols-subgrid items-center py-2.5',
+										rowBorder
+									)}
+									key={i}
+								>
+									<span className="min-w-0 wrap-break-word text-[0.9rem]">{ex.name}</span>
+									<span className={cn('text-muted', 'min-w-0 wrap-break-word text-[0.9rem]')}>
+										{ex.sets.map((s) => formatSetDisplay(s, ex.kind)).join(', ')}
+									</span>
+									<span className="font-display text-right text-[0.9rem] font-bold tabular-nums text-accent-fg">
+										{t ? formatSetTop(t, ex.kind) : '—'}
+									</span>
+									<span className="text-muted text-right text-[0.9rem] tabular-nums">
+										{exerciseTotalLabel(ex)}
+									</span>
+								</div>
+							);
+						})}
 					</div>
-					{strength.exercises.map((ex, i) => {
-						const t = topSet(ex);
-						return (
-							<div
-								className="grid grid-cols-[minmax(6rem,1.4fr)_2fr_auto_auto] items-center gap-x-[0.9rem] gap-y-1.5 border-b border-[rgba(232,240,226,0.06)] py-[0.32rem] text-[0.9rem] last:border-b-0 max-sm:grid-cols-1 max-sm:gap-[0.2rem] max-sm:py-3"
-								key={i}
-							>
-								<span className="min-w-0 wrap-break-word max-sm:font-semibold">{ex.name}</span>
-								<span className={cn('text-muted', 'min-w-0 wrap-break-word')}>
-									{ex.sets.map((s) => formatSetDisplay(s, ex.kind)).join(', ')}
-								</span>
-								<span className="font-display font-bold text-accent-fg">
-									<span className="mr-1.5 font-sans text-[0.72rem] font-normal tracking-wider text-muted uppercase sm:hidden">
-										Top
-									</span>
-									{t ? formatSetTop(t, ex.kind) : '—'}
-								</span>
-								<span className={'text-muted'}>
-									<span className="mr-1.5 font-sans text-[0.72rem] tracking-wider uppercase sm:hidden">
-										Total
-									</span>
-									{exerciseTotalLabel(ex)}
-								</span>
-							</div>
-						);
-					})}
+					<div className="sm:hidden">
+						{strength.exercises.map((ex, i) => {
+							const t = topSet(ex);
+							return (
+								<div
+									className="border-b border-[rgba(232,240,226,0.06)] py-3 text-[0.9rem] last:border-b-0"
+									key={i}
+								>
+									<div className="mb-1 font-semibold wrap-break-word">{ex.name}</div>
+									<div className={cn('text-muted', 'mb-1.5 wrap-break-word')}>
+										{ex.sets.map((s) => formatSetDisplay(s, ex.kind)).join(', ')}
+									</div>
+									<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+										<span className="font-display font-bold text-accent-fg">
+											<span className="mr-1.5 font-sans text-[0.72rem] font-normal tracking-wider text-muted uppercase">
+												Top
+											</span>
+											{t ? formatSetTop(t, ex.kind) : '—'}
+										</span>
+										<span className="text-muted">
+											<span className="mr-1.5 font-sans text-[0.72rem] tracking-wider uppercase">
+												Total
+											</span>
+											{exerciseTotalLabel(ex)}
+										</span>
+									</div>
+								</div>
+							);
+						})}
+					</div>
 				</Panel>
 			)}
 			<DetailNotesPanel

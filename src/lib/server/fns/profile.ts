@@ -1,7 +1,9 @@
-import { activityLabel } from '$lib/activity';
+import { activityLabel, showsFeel } from '$lib/activity';
 import { parseFeelingsReply } from '$lib/feelings-schema';
 import { normalizeBodyNotes, type BodyNote, type BodyNotes } from '$lib/body-notes';
-import { openBodyAreas } from '$lib/body-scores';
+import type { BodyNoteRevisionSource } from '$lib/body-notes-history';
+import { bodyScoreTracks as buildBodyScoreTracks, openBodyAreas, type BodyScoreTrack } from '$lib/body-scores';
+import { listBodyNoteRevisions } from '../body-note-revisions';
 import { feelScale, tidyPrompt } from '$lib/prompt';
 import type { ActivityAttachOption, ActivityGroupInfo, Goal, PlanAttachOption, PlannedRoute, PlannedRouteActivityLink, PlannedRoutePlanLink, PlanWeek, RouteTrack, RunRecord, RunWithMap, SessionRouteRef } from '$lib/types';
 import { loadProfile, persistBodyNotes, persistCoachNotes } from '../profile';
@@ -21,14 +23,31 @@ import { bodyScoresExample, hasFeel } from '../debrief-prompt';
 /** Root-loader data shared by every page: sign-in state + the open body notes to score. */
 
 export const getProfileData = createServerFn({ method: 'GET' }).handler(async () => {
-	const [profile, settings] = await Promise.all([loadProfile(), loadSettings()]);
-	return { ...profile, weatherHome: settings.weatherHome };
+	const [profile, settings, runs, bodyNoteRevisions] = await Promise.all([
+		loadProfile(),
+		loadSettings(),
+		listRuns(),
+		listBodyNoteRevisions({ limit: 200 })
+	]);
+	const scored = runs.filter((r) => showsFeel(r.activity_type, 'body'));
+	const tracks = buildBodyScoreTracks(scored);
+	return { ...profile, weatherHome: settings.weatherHome, bodyScoreTracks: tracks, bodyNoteRevisions };
 });
+
+function parseSaveBodyNotesInput(
+	d: unknown
+): { notes: BodyNotes; source: BodyNoteRevisionSource } {
+	const o = d && typeof d === 'object' ? (d as Record<string, unknown>) : {};
+	const notes = normalizeBodyNotes('notes' in o ? { notes: o.notes } : d);
+	const source =
+		o.source === 'ai' || o.source === 'debrief' ? o.source : ('manual' as BodyNoteRevisionSource);
+	return { notes, source };
+}
 
 export const saveBodyNotes = createServerFn({ method: 'POST' })
 	.middleware([requireAuth])
-	.validator((d: BodyNotes) => normalizeBodyNotes(d))
-	.handler(async ({ data }) => persistBodyNotes(data));
+	.validator((d: unknown) => parseSaveBodyNotesInput(d))
+	.handler(async ({ data }) => persistBodyNotes(data.notes, data.source));
 
 export const saveCoachNotes = createServerFn({ method: 'POST' })
 	.middleware([requireAuth])
@@ -46,7 +65,7 @@ export const applyBodySuggestions = createServerFn({ method: 'POST' })
 		const byId = new Map(picked.map((n) => [n.id, n]));
 		const kept = body.notes.map((n) => byId.get(n.id) ?? n);
 		const added = picked.filter((n) => !body.notes.some((o) => o.id === n.id));
-		return persistBodyNotes({ notes: [...kept, ...added] });
+		return persistBodyNotes({ notes: [...kept, ...added] }, 'debrief');
 	});
 
 // ---------- weekly feelings round-trip ----------

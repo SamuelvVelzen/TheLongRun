@@ -8,6 +8,11 @@ import {
 	type BodyNote,
 	type BodyNotes
 } from '$lib/body-notes';
+import {
+	recordBodyNoteRevisions,
+	type BodyNoteRevisionSource
+} from '$lib/body-notes-history';
+import { insertBodyNoteRevisions } from './body-note-revisions';
 import { isoDateLocal } from '$lib/plan';
 import {
 	loadActivityHabits,
@@ -143,9 +148,15 @@ export async function loadBodyNotes(): Promise<BodyNotes> {
 	}
 }
 
-export async function persistBodyNotes(next: BodyNotes): Promise<BodyNotes> {
+export async function persistBodyNotes(
+	next: BodyNotes,
+	source: BodyNoteRevisionSource = 'manual'
+): Promise<BodyNotes> {
 	const prev = await loadBodyNotes();
-	const saved = stampBodyNotes(prev, normalizeBodyNotes(next));
+	const normalized = normalizeBodyNotes(next);
+	const revisions = recordBodyNoteRevisions(prev, normalized, { source });
+	if (revisions.length) await insertBodyNoteRevisions(revisions);
+	const saved = stampBodyNotes(prev, normalized);
 	await writeContextFile(BODY_FILE, `${JSON.stringify(saved, null, 2)}\n`);
 	return saved;
 }

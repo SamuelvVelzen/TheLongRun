@@ -12,6 +12,7 @@ import type { CreateRunInput, UpdateRunInput } from '$lib/run-input';
 import { createServerFn } from '@tanstack/react-start';
 import { requireAuth } from '../auth';
 import { listRuns } from '../runs';
+import { loadSettings } from '../settings-store';
 import { applyFeelingsRows, parseJsonPayload } from '../plan-mutations';
 import { bodyScoresExample, hasFeel } from '../debrief-prompt';
 
@@ -20,7 +21,8 @@ import { bodyScoresExample, hasFeel } from '../debrief-prompt';
 /** Root-loader data shared by every page: sign-in state + the open body notes to score. */
 
 export const getProfileData = createServerFn({ method: 'GET' }).handler(async () => {
-	return loadProfile();
+	const [profile, settings] = await Promise.all([loadProfile(), loadSettings()]);
+	return { ...profile, weatherHome: settings.weatherHome };
 });
 
 export const saveBodyNotes = createServerFn({ method: 'POST' })

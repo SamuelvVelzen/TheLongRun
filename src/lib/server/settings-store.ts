@@ -14,26 +14,47 @@ import {
 	type WeekPattern,
 	type WeekSetup
 } from '$lib/week-mix';
+import { normalizeDayLocations, type WeatherPlace } from '$lib/weekday-locations';
 import { readContextFile, writeContextFile } from './context-io';
+
+export type WeatherHome = WeatherPlace;
 
 export type AppSettings = {
 	hrMax: number | null;
+	weatherHome: WeatherHome | null;
 	weekPattern: WeekPattern;
 	dayLimits: DayLimit[];
+	dayLocations: WeekSetup['dayLocations'];
 	plannedSports: ActivityType[];
 	weekMix: WeekMix;
 };
 
+function normalizeWeatherHome(raw: unknown): WeatherHome | null {
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+	const o = raw as Record<string, unknown>;
+	const city = String(o.city ?? '').trim();
+	const country = String(o.country ?? '').trim();
+	if (!city || !country) return null;
+	return { city, country };
+}
+
 export function weekSetupFromSettings(s: AppSettings): WeekSetup {
-	return { pattern: s.weekPattern, dayLimits: s.dayLimits, plannedSports: s.plannedSports };
+	return {
+		pattern: s.weekPattern,
+		dayLimits: s.dayLimits,
+		plannedSports: s.plannedSports,
+		dayLocations: s.dayLocations
+	};
 }
 
 function emptySettings(): AppSettings {
 	const weekPattern = clonePattern(DEFAULT_WEEK_PATTERN);
 	return {
 		hrMax: null,
+		weatherHome: null,
 		weekPattern,
 		dayLimits: [],
+		dayLocations: [],
 		plannedSports: defaultPlannedSports(weekPattern),
 		weekMix: mixFromPattern(weekPattern)
 	};
@@ -51,17 +72,21 @@ export async function loadSettings(): Promise<AppSettings> {
 	try {
 		const o = JSON.parse(raw) as {
 			hrMax?: unknown;
+			weatherHome?: unknown;
 			weekPattern?: unknown;
 			weekMix?: unknown;
 			dayLimits?: unknown;
+			dayLocations?: unknown;
 			plannedSports?: unknown;
 		};
 		const n = Number(o.hrMax);
 		const weekPattern = patternFromSettingsBlob(o);
 		return {
 			hrMax: Number.isFinite(n) && n > 0 ? Math.round(n) : null,
+			weatherHome: normalizeWeatherHome(o.weatherHome),
 			weekPattern,
 			dayLimits: normalizeDayLimits(o.dayLimits),
+			dayLocations: normalizeDayLocations(o.dayLocations),
 			plannedSports: normalizePlannedSports(o.plannedSports, defaultPlannedSports(weekPattern)),
 			weekMix: mixFromPattern(weekPattern)
 		};
@@ -76,9 +101,19 @@ async function saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
 		patch.weekPattern !== undefined ? normalizeWeekPattern(patch.weekPattern) : current.weekPattern;
 	const next: AppSettings = {
 		hrMax: patch.hrMax !== undefined ? patch.hrMax : current.hrMax,
+		weatherHome:
+			patch.weatherHome !== undefined
+				? patch.weatherHome
+					? normalizeWeatherHome(patch.weatherHome)
+					: null
+				: current.weatherHome,
 		weekPattern,
 		dayLimits:
 			patch.dayLimits !== undefined ? normalizeDayLimits(patch.dayLimits) : current.dayLimits,
+		dayLocations:
+			patch.dayLocations !== undefined
+				? normalizeDayLocations(patch.dayLocations)
+				: current.dayLocations,
 		plannedSports:
 			patch.plannedSports !== undefined
 				? normalizePlannedSports(patch.plannedSports, current.plannedSports)
@@ -97,7 +132,13 @@ export async function saveWeekSetupSetting(setup: WeekSetup): Promise<WeekSetup>
 	const next = await saveSettings({
 		weekPattern: setup.pattern,
 		dayLimits: setup.dayLimits,
+		dayLocations: setup.dayLocations,
 		plannedSports: setup.plannedSports
 	});
 	return weekSetupFromSettings(next);
+}
+
+export async function saveWeatherHomeSetting(home: WeatherHome | null): Promise<WeatherHome | null> {
+	const next = await saveSettings({ weatherHome: home });
+	return next.weatherHome;
 }

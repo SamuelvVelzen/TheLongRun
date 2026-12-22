@@ -6,6 +6,9 @@ import {
 	recordForActivities,
 	type ActivityType
 } from './activity';
+import { dayLocationsEqual, normalizeDayLocations, type DayLocationOverride } from './weekday-locations';
+
+export type { DayLocationOverride } from './weekday-locations';
 
 export type WeekMix = Record<ActivityType, number>;
 
@@ -51,6 +54,7 @@ export type WeekSetup = {
 	pattern: WeekPattern;
 	dayLimits: DayLimit[];
 	plannedSports: ActivityType[];
+	dayLocations: DayLocationOverride[];
 };
 
 const MAX_SLOT_NOTES = 400;
@@ -290,7 +294,8 @@ export function normalizeWeekSetup(raw: unknown): WeekSetup {
 	return {
 		pattern,
 		dayLimits: normalizeDayLimits(o.dayLimits),
-		plannedSports: normalizePlannedSports(o.plannedSports, defaultPlannedSports(pattern))
+		plannedSports: normalizePlannedSports(o.plannedSports, defaultPlannedSports(pattern)),
+		dayLocations: normalizeDayLocations(o.dayLocations)
 	};
 }
 
@@ -298,6 +303,7 @@ export function weekSetupsEqual(a: WeekSetup, b: WeekSetup): boolean {
 	return (
 		patternsEqual(a.pattern, b.pattern) &&
 		dayLimitsEqual(a.dayLimits, b.dayLimits) &&
+		dayLocationsEqual(a.dayLocations, b.dayLocations) &&
 		a.plannedSports.length === b.plannedSports.length &&
 		a.plannedSports.every((t) => b.plannedSports.includes(t))
 	);
@@ -338,6 +344,23 @@ export function weekSetupChangeLines(before: WeekSetup, after: WeekSetup): strin
 	}
 	const beforeLimits = new Map(normalizeDayLimits(before.dayLimits).map((l) => [l.day, l]));
 	const afterLimits = new Map(normalizeDayLimits(after.dayLimits).map((l) => [l.day, l]));
+	const beforeLocs = new Map(normalizeDayLocations(before.dayLocations).map((l) => [l.day, l]));
+	const afterLocs = new Map(normalizeDayLocations(after.dayLocations).map((l) => [l.day, l]));
+	for (const day of WEEKDAYS) {
+		const prevL = beforeLocs.get(day);
+		const nextL = afterLocs.get(day);
+		if (!prevL && nextL) {
+			lines.push(`${day} travel: ${nextL.city}, ${nextL.country}.`);
+		} else if (prevL && !nextL) {
+			lines.push(`Remove ${day} travel location.`);
+		} else if (
+			prevL &&
+			nextL &&
+			(prevL.city !== nextL.city || prevL.country !== nextL.country)
+		) {
+			lines.push(`Update ${day} travel location.`);
+		}
+	}
 	for (const day of WEEKDAYS) {
 		const prev = beforeLimits.get(day);
 		const next = afterLimits.get(day);

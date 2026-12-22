@@ -27,7 +27,8 @@ import {
 	formatWeekPlanClipboard,
 	isoDateLocal,
 	planWeekDateRange,
-	planWeekDateRangeShort
+	planWeekDateRangeShort,
+	planWeekStartIso
 } from '$lib/plan';
 import {
 	createActivityGroupFn,
@@ -51,7 +52,16 @@ import {
 	type DayLimit,
 	type WeekSetup
 } from '$lib/week-mix';
-import { createFileRoute, Link, useRouter, getRouteApi  } from '@tanstack/react-router';
+import {
+	FORECAST_MAX_DAYS_AHEAD,
+	PLAN_WEATHER_BUILTIN_FALLBACK,
+	habitualLocationsByWeekday,
+	resolvePlanWeekLocations,
+	summarizeWeekLocations,
+	type HabitRunPick,
+	type WeatherPlace
+} from '$lib/weekday-locations';
+import { createFileRoute, Link, useRouter, getRouteApi } from '@tanstack/react-router';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DateRangeFilter, type RangeSearch } from '../DateRangeFilter';
 import { DebriefActivityTitle } from '../DebriefActivityTitle';
@@ -118,13 +128,17 @@ export function CoachPanels({
 	initialSetup,
 	planData,
 	gear,
-	gearWear
+	gearWear,
+	weatherHome,
+	habitRuns
 }: {
 	debrief: DebriefPrompt;
 	initialSetup: WeekSetup;
 	planData: CoachPlanData;
 	gear: GearContext;
 	gearWear: Record<GearKind, Record<string, GearWear>>;
+	weatherHome: WeatherPlace | null;
+	habitRuns: HabitRunPick[];
 }) {
 	const plan = parseCoachPlanData(planData);
 	const search = coachRoute.useSearch();
@@ -201,7 +215,13 @@ export function CoachPanels({
 	const [usual, setUsual] = useState<SlotRow[]>(() => rowsFrom(initialSetup.pattern));
 	const [dayLimits, setDayLimits] = useState<DayLimit[]>(initialSetup.dayLimits);
 	const [plannedSports, setPlannedSports] = useState<ActivityType[]>(initialSetup.plannedSports);
+	const [dayLocations, setDayLocations] = useState(initialSetup.dayLocations ?? []);
+	const [planWeatherHome, setPlanWeatherHome] = useState(weatherHome);
 	const [savedSetup, setSavedSetup] = useState<WeekSetup>(initialSetup);
+
+	useEffect(() => {
+		setPlanWeatherHome(weatherHome);
+	}, [weatherHome]);
 	const [mixBusy, setMixBusy] = useState(false);
 	const mixBusyRef = useRef(false);
 	const [saveSetupOpen, setSaveSetupOpen] = useState(false);
@@ -356,7 +376,7 @@ export function CoachPanels({
 	const weekPhrase = planningNext ? 'next week' : 'this week';
 	const weekPhraseCap = planningNext ? 'Next week' : 'This week';
 	const defaultQ = defaultQuestion(planningNext);
-	const setup: WeekSetup = { pattern: toPattern(usual), dayLimits, plannedSports };
+	const setup: WeekSetup = { pattern: toPattern(usual), dayLimits, plannedSports, dayLocations };
 	const mixDirty = !weekSetupsEqual(setup, savedSetup);
 	const setupChangeLines = mixDirty ? weekSetupChangeLines(savedSetup, setup) : [];
 	const briefStructureKey = useMemo(
@@ -368,9 +388,10 @@ export function CoachPanels({
 				planningNext,
 				pattern: toPattern(usual),
 				dayLimits,
-				plannedSports
+				plannedSports,
+				dayLocations
 			}),
-		[range.kind, range.from, range.to, planningNext, usual, dayLimits, plannedSports]
+		[range.kind, range.from, range.to, planningNext, usual, dayLimits, plannedSports, dayLocations]
 	);
 
 	// Leaving /coach with a dirty week setup loses the unsaved mix — confirm first.
@@ -386,7 +407,25 @@ export function CoachPanels({
 		setUsual(rowsFrom(next.pattern));
 		setDayLimits(next.dayLimits);
 		setPlannedSports(next.plannedSports);
+		setDayLocations(next.dayLocations ?? []);
 	}
+
+	const generateWeekStart = planWeekStartIso(plan.generateWeek, plan.calendar);
+	const generateWeekEnd = (() => {
+		const end = new Date(`${generateWeekStart}T12:00:00`);
+		end.setDate(end.getDate() + 6);
+		return isoDateLocal(end);
+	})();
+	const locationSummary = useMemo(() => {
+		const habits = habitualLocationsByWeekday(habitRuns);
+		const byDate = resolvePlanWeekLocations(generateWeekStart, generateWeekEnd, {
+			overrides: dayLocations,
+			habits,
+			home: planWeatherHome,
+			serverFallbackLabel: !planWeatherHome ? PLAN_WEATHER_BUILTIN_FALLBACK : undefined
+		});
+		return summarizeWeekLocations(generateWeekStart, generateWeekEnd, byDate);
+	}, [habitRuns, dayLocations, planWeatherHome, generateWeekStart, generateWeekEnd]);
 
 	async function generateBrief(mixNote: string, question: string) {
 		try {
@@ -487,16 +526,16 @@ export function CoachPanels({
 						},
 						...(authed
 							? [
-									{
-										value: 'generate' as const,
-										label: (
-											<>
-												<Icon name="sparkle" size={15} />
-												Generate
-											</>
-										)
-									}
-								]
+								{
+									value: 'generate' as const,
+									label: (
+										<>
+											<Icon name="sparkle" size={15} />
+											Generate
+										</>
+									)
+								}
+							]
 							: []),
 						{
 							value: 'plan' as const,
@@ -509,17 +548,17 @@ export function CoachPanels({
 						},
 						...(authed
 							? [
-									{
-										value: 'debrief' as const,
-										label: (
-											<>
-												<Icon name="flag" size={15} />
-												<span className="max-sm:hidden">After an activity</span>
-												<span className="hidden max-sm:inline">Activity</span>
-											</>
-										)
-									}
-								]
+								{
+									value: 'debrief' as const,
+									label: (
+										<>
+											<Icon name="flag" size={15} />
+											<span className="max-sm:hidden">After an activity</span>
+											<span className="hidden max-sm:inline">Activity</span>
+										</>
+									)
+								}
+							]
 							: [])
 					]
 				}}
@@ -533,25 +572,22 @@ export function CoachPanels({
 							body="You can still view the pattern below."
 						/>
 					) : null}
-					<PageSection title="Default week" form>
-						{authed ? (
-							<p className={cn('text-muted', 'm-0 text-[0.88rem] leading-relaxed')}>
-								<span className="font-semibold text-fg">Saved · </span>
-								{formatWeekSetupProse(savedSetup)}
-							</p>
-						) : null}
-						<div className={authed ? 'mt-4' : undefined}>
-							<WeekPatternEditor
-								rows={usual}
-								onChange={setUsual}
-								dayLimits={dayLimits}
-								onDayLimitsChange={setDayLimits}
-								plannedSports={plannedSports}
-								onPlannedSportsChange={setPlannedSports}
-								disabled={mixBusy}
-								readOnly={!authed}
-							/>
-						</div>
+					<PageSection title="Your week" form>
+						<WeekPatternEditor
+							rows={usual}
+							onChange={setUsual}
+							dayLimits={dayLimits}
+							onDayLimitsChange={setDayLimits}
+							dayLocations={dayLocations}
+							onDayLocationsChange={setDayLocations}
+							weatherHome={planWeatherHome}
+							onWeatherHomeChange={setPlanWeatherHome}
+							habitRuns={habitRuns}
+							plannedSports={plannedSports}
+							onPlannedSportsChange={setPlannedSports}
+							disabled={mixBusy}
+							readOnly={!authed}
+						/>
 					</PageSection>
 					{authed && (mixDirty || mixBusy) ? (
 						<Actions
@@ -586,7 +622,7 @@ export function CoachPanels({
 									stickyPrimary
 								>
 									<Icon name={mixBusy ? 'calendar' : 'check'} size={16} />
-									{mixBusy ? 'Saving…' : 'Save as my default week'}
+									{mixBusy ? 'Saving…' : 'Save entire default week'}
 								</Button>
 							</div>
 						</Actions>
@@ -672,135 +708,135 @@ export function CoachPanels({
 							<PageSection title="2. How it felt" form>
 								<div className="grid gap-4">
 									{coachUnits.map((u) => {
-									const mirrorIds =
-										u.kind === 'group' && u.members.length > 1
-											? u.members.map((m) => m.id)
-											: [u.run.id];
-									return (
-										<div key={u.slug}>
-											{u.kind === 'group' && u.groupId ? (
-												<Actions className="mb-1 justify-start max-sm:w-auto max-sm:[&>button]:flex-none">
-													<Button
-														type="button"
-														variant="ghost"
-														onClick={() => void ungroupDebriefSession(u.groupId!)}
-													>
-														Ungroup session
-													</Button>
-												</Actions>
-											) : null}
-											<DebriefFeelForm
-												run={u.run}
-												parts={u.members.length > 1 ? u.members : undefined}
-												mirrorIds={mirrorIds}
-												writeup={writeups[u.slug] ?? ''}
-												habitDraft={habitDrafts[u.slug] ?? { before: '', after: '' }}
-												gear={gear}
-												gearWear={gearWear}
-												onWriteupChange={(text) => setWriteup(u.slug, text)}
-												onHabitChange={(field, text) => setHabit(u.slug, field, text)}
-												onClearDrafts={(pick) => clearDebriefDraft(u.slug, pick)}
-												onSaved={refreshDebrief}
-											/>
-											{u.members.map((r) => {
-												const raceHint = debrief.raceBySlug[r.slug];
-												return raceHint ? (
-													<DebriefRacePanel
-														key={r.slug}
-														hint={raceHint}
-														runSlug={r.slug}
-														onSaved={refreshDebrief}
-													/>
-												) : null;
-											})}
-										</div>
-									);
+										const mirrorIds =
+											u.kind === 'group' && u.members.length > 1
+												? u.members.map((m) => m.id)
+												: [u.run.id];
+										return (
+											<div key={u.slug}>
+												{u.kind === 'group' && u.groupId ? (
+													<Actions className="mb-1 justify-start max-sm:w-auto max-sm:[&>button]:flex-none">
+														<Button
+															type="button"
+															variant="ghost"
+															onClick={() => void ungroupDebriefSession(u.groupId!)}
+														>
+															Ungroup session
+														</Button>
+													</Actions>
+												) : null}
+												<DebriefFeelForm
+													run={u.run}
+													parts={u.members.length > 1 ? u.members : undefined}
+													mirrorIds={mirrorIds}
+													writeup={writeups[u.slug] ?? ''}
+													habitDraft={habitDrafts[u.slug] ?? { before: '', after: '' }}
+													gear={gear}
+													gearWear={gearWear}
+													onWriteupChange={(text) => setWriteup(u.slug, text)}
+													onHabitChange={(field, text) => setHabit(u.slug, field, text)}
+													onClearDrafts={(pick) => clearDebriefDraft(u.slug, pick)}
+													onSaved={refreshDebrief}
+												/>
+												{u.members.map((r) => {
+													const raceHint = debrief.raceBySlug[r.slug];
+													return raceHint ? (
+														<DebriefRacePanel
+															key={r.slug}
+															hint={raceHint}
+															runSlug={r.slug}
+															onSaved={refreshDebrief}
+														/>
+													) : null;
+												})}
+											</div>
+										);
 									})}
 								</div>
 							</PageSection>
 
 							<PageSection title="3. Copy the prompt" form>
-						{debrief.error && !debriefPrompt ? (
-							<p className={cn('text-muted', 'm-0')}>{debrief.error}</p>
-						) : null}
-						{debriefPrompt ? (
-							<>
-								<AiPromptFlow
-									prompt={debriefPrompt}
-									promptEditable
-									onPromptChange={setDebriefPrompt}
-									promptRows={14}
-								/>
-								<Checkbox
-									checked={includePlan}
-									onChange={setIncludePlan}
-									label="New chat — include my plan and standing info"
-									hint="On for a new chat; off to keep the prompt small in an ongoing thread."
-								/>
-							</>
-						) : null}
-					</PageSection>
+								{debrief.error && !debriefPrompt ? (
+									<p className={cn('text-muted', 'm-0')}>{debrief.error}</p>
+								) : null}
+								{debriefPrompt ? (
+									<>
+										<AiPromptFlow
+											prompt={debriefPrompt}
+											promptEditable
+											onPromptChange={setDebriefPrompt}
+											promptRows={14}
+										/>
+										<Checkbox
+											checked={includePlan}
+											onChange={setIncludePlan}
+											label="New chat — include my plan and standing info"
+											hint="On for a new chat; off to keep the prompt small in an ongoing thread."
+										/>
+									</>
+								) : null}
+							</PageSection>
 
-					<PageSection title="4. Paste the AI response" form>
-						{authed ? (
-							<JsonPasteForm
-								placeholder={
-									includePlan
-										? '{ "feelings": { "id": 42, "notes": "…" }, "week": { "week": 3, "sessions": [ … ] } }'
-										: '{ "feelings": { "id": 42, "notes": "…" } }'
-								}
-								submitLabel="Save reply"
-								submitIcon="check"
-								errorLabel="Could not save debrief."
-								onSubmit={async (json) => {
-									for (const u of writeupUnits) {
-										const h = habitDrafts[u.slug];
-										if (!h) continue;
-										const ids = u.members.map((m) => m.id);
-										for (const id of ids) {
-											await saveActivityFeel({
-												data: {
-													id,
-													before_notes: h.before,
-													after_notes: h.after
+							<PageSection title="4. Paste the AI response" form>
+								{authed ? (
+									<JsonPasteForm
+										placeholder={
+											includePlan
+												? '{ "feelings": { "id": 42, "notes": "…" }, "week": { "week": 3, "sessions": [ … ] } }'
+												: '{ "feelings": { "id": 42, "notes": "…" } }'
+										}
+										submitLabel="Save reply"
+										submitIcon="check"
+										errorLabel="Could not save debrief."
+										onSubmit={async (json) => {
+											for (const u of writeupUnits) {
+												const h = habitDrafts[u.slug];
+												if (!h) continue;
+												const ids = u.members.map((m) => m.id);
+												for (const id of ids) {
+													await saveActivityFeel({
+														data: {
+															id,
+															before_notes: h.before,
+															after_notes: h.after
+														}
+													});
 												}
-											});
-										}
-									}
-									const res = await saveDebrief({ data: json });
-									const bits: string[] = [];
-									if (res.feelingsUpdated) {
-										bits.push(
-											`feelings on ${res.feelingsUpdated} activit${res.feelingsUpdated === 1 ? 'y' : 'ies'}`
-										);
-									}
-									if (res.planUpdated.length)
-										bits.push(`week ${res.planUpdated.join(', ')} updated`);
-									if (res.fuelSuggestions.length) {
-										bits.push('food found — review it');
-										setFuelSuggestions(res.fuelSuggestions);
-										if (res.bodySuggestions.length) {
-											bits.push('body notes next');
-											setBodySuggestionsQueued(res.bodySuggestions);
-										}
-									} else if (res.bodySuggestions.length) {
-										bits.push('body notes found — review them');
-										setBodySuggestions(res.bodySuggestions);
-									}
-									const miss = res.feelingsMissing.length
-										? ` (${res.feelingsMissing.length} id(s) not found)`
-										: '';
-									snack.success(`Saved — ${bits.join(' · ') || 'nothing changed'}${miss}.`);
-									if (res.feelingsUpdatedSlugs.length) {
-										setWriteups((prev) => clearDebriefWriteups(res.feelingsUpdatedSlugs, prev));
-										setHabitDrafts((prev) => clearDebriefHabits(res.feelingsUpdatedSlugs, prev));
-									}
-									await refreshDebrief();
-								}}
-							/>
-						) : (
-							<SignInPanel title="Sign in to save the debrief" />
-						)}
+											}
+											const res = await saveDebrief({ data: json });
+											const bits: string[] = [];
+											if (res.feelingsUpdated) {
+												bits.push(
+													`feelings on ${res.feelingsUpdated} activit${res.feelingsUpdated === 1 ? 'y' : 'ies'}`
+												);
+											}
+											if (res.planUpdated.length)
+												bits.push(`week ${res.planUpdated.join(', ')} updated`);
+											if (res.fuelSuggestions.length) {
+												bits.push('food found — review it');
+												setFuelSuggestions(res.fuelSuggestions);
+												if (res.bodySuggestions.length) {
+													bits.push('body notes next');
+													setBodySuggestionsQueued(res.bodySuggestions);
+												}
+											} else if (res.bodySuggestions.length) {
+												bits.push('body notes found — review them');
+												setBodySuggestions(res.bodySuggestions);
+											}
+											const miss = res.feelingsMissing.length
+												? ` (${res.feelingsMissing.length} id(s) not found)`
+												: '';
+											snack.success(`Saved — ${bits.join(' · ') || 'nothing changed'}${miss}.`);
+											if (res.feelingsUpdatedSlugs.length) {
+												setWriteups((prev) => clearDebriefWriteups(res.feelingsUpdatedSlugs, prev));
+												setHabitDrafts((prev) => clearDebriefHabits(res.feelingsUpdatedSlugs, prev));
+											}
+											await refreshDebrief();
+										}}
+									/>
+								) : (
+									<SignInPanel title="Sign in to save the debrief" />
+								)}
 							</PageSection>
 						</>
 					) : null}
@@ -832,6 +868,21 @@ export function CoachPanels({
 						</Field>
 						<p className={cn('text-muted', 'm-0 text-[0.88rem] leading-relaxed')}>
 							Activity window: {range.label.toLowerCase()}. Long-term totals always included.
+							{locationSummary ? (
+								<>
+									{' '}
+									Locations ({weekPhrase}): {locationSummary}.{' '}
+									<Link
+										className="font-semibold text-accent-fg"
+										to="/coach"
+										search={withCoachSearch(search, { tab: 'training' })}
+									>
+										Edit on Training
+									</Link>
+								</>
+							) : null}
+							{' '}
+							Forecasts reach ~{FORECAST_MAX_DAYS_AHEAD} days ahead only.
 							{plan.activeGoal ? (
 								<>
 									{' '}
@@ -855,6 +906,12 @@ export function CoachPanels({
 								</>
 							) : null}
 						</p>
+						{!planWeatherHome ? (
+							<p className="m-0 mt-2 text-[0.85rem] text-warn">
+								Default home is not set — plan weather may use the wrong place for days without
+								log habits. Set it on the Training tab under Default week.
+							</p>
+						) : null}
 					</PageSection>
 
 					<PageSection title="Your question" form>
@@ -898,18 +955,18 @@ export function CoachPanels({
 										</p>
 									) : null}
 									<AiPromptFlow
-									prompt={generateDraft.brief}
-									promptEditable
-									onPromptChange={(brief) => patchGenerateDraft({ brief })}
-									promptRows={16}
-									afterCopy={
-										<IconLabelButton
-											label="Download .md"
-											icon={<Icon name="download" size={16} />}
-											onClick={download}
-										/>
-									}
-								/>
+										prompt={generateDraft.brief}
+										promptEditable
+										onPromptChange={(brief) => patchGenerateDraft({ brief })}
+										promptRows={16}
+										afterCopy={
+											<IconLabelButton
+												label="Download .md"
+												icon={<Icon name="download" size={16} />}
+												onClick={download}
+											/>
+										}
+									/>
 								</>
 							)}
 						</PageSection>
@@ -943,15 +1000,23 @@ export function CoachPanels({
 				open={saveSetupOpen}
 				title="Save as your default week?"
 				description={
-					setupChangeLines.length ? (
-						<ul className="m-0 grid list-disc gap-1.5 pl-5 text-[0.92rem]">
-							{setupChangeLines.map((line) => (
-								<li key={line}>{line}</li>
-							))}
-						</ul>
-					) : (
-						'Replace your saved default week with this setup.'
-					)
+					<>
+						{setup.dayLocations.length > 0 ? (
+							<p className="m-0 mb-2 text-[0.9rem] text-warn">
+								Travel locations will be saved with your default week and used every plan until you
+								remove them.
+							</p>
+						) : null}
+						{setupChangeLines.length ? (
+							<ul className="m-0 grid list-disc gap-1.5 pl-5 text-[0.92rem]">
+								{setupChangeLines.map((line) => (
+									<li key={line}>{line}</li>
+								))}
+							</ul>
+						) : (
+							<p className="m-0">Replace your saved default week with this setup.</p>
+						)}
+					</>
 				}
 				confirmLabel="Save"
 				cancelLabel="Keep editing"

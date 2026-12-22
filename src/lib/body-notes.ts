@@ -1,3 +1,6 @@
+import type { BodyNoteRevision } from '$lib/body-notes-history';
+import { formatBodyNoteHistorySection } from '$lib/body-notes-history';
+
 export type BodyNoteStatus = 'active' | 'monitoring' | 'resolved';
 
 export const BODY_NOTE_STATUSES: BodyNoteStatus[] = ['active', 'monitoring', 'resolved'];
@@ -173,10 +176,10 @@ function monthLabel(iso: string): string {
 }
 
 /** Prompt section — open notes in full with their age, resolved ones on one line. */
-export function formatBodyNotesSection(body: BodyNotes): string {
+export function formatBodyNotesSection(body: BodyNotes, revisions?: BodyNoteRevision[]): string {
 	const open = body.notes.filter((n) => n.status !== 'resolved');
 	const resolved = body.notes.filter((n) => n.status === 'resolved');
-	if (!open.length && !resolved.length) return '';
+	if (!open.length && !resolved.length && !revisions?.length) return '';
 	const lines = open.map((n) => {
 		const bits = [
 			n.trigger ? `trigger: ${n.trigger}` : '',
@@ -192,7 +195,12 @@ export function formatBodyNotesSection(body: BodyNotes): string {
 	const scored = open.length
 		? 'Each open area is scored 0–10 per run/walk (higher = worse).\n'
 		: '';
-	return `## Body notes\n${scored}${lines.join('\n')}`;
+	const core =
+		open.length || resolved.length ? `## Body notes\n${scored}${lines.join('\n')}` : '';
+	const history = revisions?.length ? formatBodyNoteHistorySection(revisions) : '';
+	if (!core && history) return history;
+	if (!history) return core;
+	return `${core}\n\n${history}`;
 }
 
 export function compactCoachNotes(text: string | null | undefined): string {

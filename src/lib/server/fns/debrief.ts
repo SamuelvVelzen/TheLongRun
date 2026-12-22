@@ -24,6 +24,7 @@ import { buildPaceProfile, typicalEasyPace } from '$lib/pace-profile';
 import { feelScale, joinSections, section, tidyPrompt } from '$lib/prompt';
 import type { ActivityAttachOption, ActivityGroupInfo, Goal, PlanAttachOption, PlannedRoute, PlannedRouteActivityLink, PlannedRoutePlanLink, PlanWeek, RouteTrack, RunRecord, RunWithMap, SessionRouteRef } from '$lib/types';
 import { formatWeekSetupDebriefSection, runSessionPrompt, STRENGTH_SESSION_PROMPT } from '$lib/week-mix';
+import { loadBodyNoteRevisionsForPrompt } from '../body-note-revisions';
 import { loadProfile } from '../profile';
 import type { ActivityFeelInput, DebriefRaceHint } from '$lib/debrief-types';
 import type { GoalBriefDraft } from '$lib/goal-brief';
@@ -69,7 +70,8 @@ export const getDebriefPrompt = createServerFn({ method: 'GET' })
 			allTimeMaxHr,
 			habits,
 			fuelLog,
-			activityGroups
+			activityGroups,
+			bodyRevisions
 		] = await Promise.all([
 			listRuns(),
 			currentPlanWeek(),
@@ -80,7 +82,8 @@ export const getDebriefPrompt = createServerFn({ method: 'GET' })
 			getMaxHrAllTime(),
 			loadActivityHabits(),
 			loadFuelLog(),
-			listActivityGroups()
+			listActivityGroups(),
+			loadBodyNoteRevisionsForPrompt()
 		]);
 		const { goals } = training.store;
 		const { calendar } = training;
@@ -309,7 +312,7 @@ ${rules.join('\n')}`;
 					otherThisWeek.map(formatRunBriefLine).join('\n')
 				),
 				planSections,
-				includePlan ? formatBodyNotesSection(profile.body) : '',
+				includePlan ? formatBodyNotesSection(profile.body, bodyRevisions) : '',
 				includePlan ? formatCoachNotesSection(profile.coachNotes) : '',
 				includePlan ? formatUsualHabitsSection(habits) : '',
 				includePlan ? formatFuelSection(fuelLog, fuelRunRefs(allRuns, fuelLog)) : '',

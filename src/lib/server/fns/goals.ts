@@ -33,6 +33,7 @@ import type {
 	RunWithMap,
 	SessionRouteRef
 } from '$lib/types';
+import { loadBodyNoteRevisionsForPrompt } from '../body-note-revisions';
 import { loadProfile } from '../profile';
 import type { ActivityFeelInput, DebriefRaceHint } from '$lib/debrief-types';
 import type { GoalBriefDraft } from '$lib/goal-brief';
@@ -80,12 +81,13 @@ export const getGoalBrief = createServerFn({ method: 'GET' })
 	}))
 	.handler(async ({ data }) => {
 		const range = dateRangeFromSearch({ range: '30d' });
-		const [allRuns, training, profile, habits, fuelLog] = await Promise.all([
+		const [allRuns, training, profile, habits, fuelLog, bodyRevisions] = await Promise.all([
 			listRuns(),
 			loadTrainingContext(),
 			loadProfile(),
 			loadActivityHabits(),
-			loadFuelLog()
+			loadFuelLog(),
+			loadBodyNoteRevisionsForPrompt()
 		]);
 		const { medals } = training;
 		const windowRuns = filterRunsByRange(allRuns, range).sort(byDateNewestFirst);
@@ -187,7 +189,7 @@ export const getGoalBrief = createServerFn({ method: 'GET' })
 				activityRows
 					? `## Recent training (${range.label.toLowerCase()}, newest first)\n${feelScale()} Use this to keep priorities honest (volume, body scores, what is already working).\n\n${BRIEF_TABLE_HEAD}\n${activityRows}`
 					: '',
-				formatBodyNotesSection(profile.body),
+				formatBodyNotesSection(profile.body, bodyRevisions),
 				formatCoachNotesSection(profile.coachNotes),
 				formatUsualHabitsSection(habits),
 				fuelSection

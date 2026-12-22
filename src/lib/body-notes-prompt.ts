@@ -1,3 +1,4 @@
+import type { BodyNoteRevision } from '$lib/body-notes-history';
 import { BODY_SAFETY_RULE, formatBodyNotesSection, type BodyNotes } from '$lib/body-notes';
 import { tidyPrompt } from '$lib/prompt';
 
@@ -7,8 +8,12 @@ export function injectBodyNotesExtra(template: string, extra: string): string {
 	return template.split(BODY_NOTES_EXTRA_TOKEN).join(extra.trim() || '(nothing extra.)');
 }
 
-export function buildBodyNotesPrompt(body: BodyNotes, todayIso: string): string {
-	const current = formatBodyNotesSection(body) || '## Body notes\n(none yet)';
+export function buildBodyNotesPrompt(
+	body: BodyNotes,
+	todayIso: string,
+	revisions?: BodyNoteRevision[]
+): string {
+	const current = formatBodyNotesSection(body, revisions) || '## Body notes\n(none yet)';
 	const areas = body.notes.map((n) => n.area);
 	const example = JSON.stringify({
 		body: [

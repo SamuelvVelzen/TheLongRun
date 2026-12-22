@@ -27,6 +27,7 @@ import { buildPaceProfile, formatPaceSection, typicalEasyPace } from '$lib/pace-
 import { feelScale, joinSections, section, tidyPrompt } from '$lib/prompt';
 import type { ActivityAttachOption, ActivityGroupInfo, Goal, PlanAttachOption, PlannedRoute, PlannedRouteActivityLink, PlannedRoutePlanLink, PlanWeek, RouteTrack, RunRecord, RunWithMap, SessionRouteRef } from '$lib/types';
 import { exampleSessionsForSetup, formatWeekSetupPromptSection, normalizeWeekSetup, runSessionPrompt, STRENGTH_SESSION_PROMPT, type WeekSetup } from '$lib/week-mix';
+import { loadBodyNoteRevisionsForPrompt } from '../body-note-revisions';
 import { loadProfile } from '../profile';
 import type { ActivityFeelInput, DebriefRaceHint } from '$lib/debrief-types';
 import type { GoalBriefDraft } from '$lib/goal-brief';
@@ -132,7 +133,7 @@ export const getCoachBrief = createServerFn({ method: 'GET' })
 		const range = data.range;
 		// Before reading gear.md: the first load moves its fuel section into the fuel log.
 		const fuelLog = await loadFuelLog();
-		const [allRuns, training, gearInventory, settings, habits, wardrobe, profile, activityGroups] =
+		const [allRuns, training, gearInventory, settings, habits, wardrobe, profile, activityGroups, bodyRevisions] =
 			await Promise.all([
 				listRuns(),
 				loadTrainingContext(),
@@ -141,7 +142,8 @@ export const getCoachBrief = createServerFn({ method: 'GET' })
 				loadActivityHabits(),
 				loadWardrobe(),
 				loadProfile(),
-				listActivityGroups()
+				listActivityGroups(),
+				loadBodyNoteRevisionsForPrompt()
 			]);
 		const { plan, calendar, activeGoal, medals, store } = training;
 		const defaultSetup = data.defaultSetup ?? weekSetupFromSettings(settings);
@@ -365,7 +367,7 @@ ${HOW_TO_READ}`,
 				forecastSection,
 				gearSectionForBrief(gearInventory, allRuns),
 				wardrobeSection,
-				formatBodyNotesSection(profile.body),
+				formatBodyNotesSection(profile.body, bodyRevisions),
 				formatCoachNotesSection(profile.coachNotes),
 				formatUsualHabitsSection(habits),
 				formatFuelSection(fuelLog, fuelRunRefs(allRuns, fuelLog)),

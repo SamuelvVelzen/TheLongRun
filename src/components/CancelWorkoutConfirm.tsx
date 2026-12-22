@@ -1,7 +1,6 @@
 import { readActiveWorkout } from '$lib/activity-workout-active';
 import { deleteRun, getRunWorkoutCard } from '$lib/server/functions';
-import { abandonWorkoutSession } from '$lib/strength-workout';
-import { isEphemeralLiveWorkout } from '$lib/workout-cancel';
+import { abandonWorkoutSession, isEphemeralLiveWorkout } from '$lib/strength-workout';
 import type { RunRecord } from '$lib/types';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';

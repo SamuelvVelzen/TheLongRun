@@ -1,6 +1,8 @@
+import { coerceActivityType } from '$lib/activity-registry';
 import { clearActiveWorkout, readActiveWorkout } from '$lib/activity-workout-active';
 import { beginTimedWorkout, clearWorkoutTimer } from '$lib/activity-workout-timer';
-import type { PlanStrengthExercise } from '$lib/types';
+import { parseDurationSeconds } from '$lib/format';
+import type { PlanStrengthExercise, RunRecord } from '$lib/types';
 import {
 	formatStrengthNotes,
 	inferExerciseKind,
@@ -184,6 +186,20 @@ export function clearStrengthWorkoutData(runId: number): void {
 	sessionStorage.removeItem(strengthWorkoutExtraTargetsKey(runId));
 	sessionStorage.removeItem(strengthTargetsStorageKey(runId));
 	clearWorkoutTimer(runId);
+}
+
+/** Live workout shell with nothing worth keeping in the log. */
+export function isEphemeralLiveWorkout(run: RunRecord): boolean {
+	const durationSec = parseDurationSeconds(run.time);
+	if (durationSec != null && durationSec > 0) return false;
+	if (run.distance_km != null && run.distance_km > 0) return false;
+	if (run.route?.trim()) return false;
+	if (run.effort != null || run.legs != null || run.energy != null) return false;
+	if (coerceActivityType(run.activity_type) === 'strength') {
+		const strength = parseStrengthNotes(run.notes);
+		if (strength.exercises.some((e) => e.sets.length > 0)) return false;
+	}
+	return true;
 }
 
 /** Stop a live workout: timer, drafts, and banner state. */

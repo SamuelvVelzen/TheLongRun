@@ -1,3 +1,5 @@
+import { clearActiveWorkout, readActiveWorkout } from '$lib/activity-workout-active';
+import { beginTimedWorkout, clearWorkoutTimer } from '$lib/activity-workout-timer';
 import type { PlanStrengthExercise } from '$lib/types';
 import {
 	formatStrengthNotes,
@@ -8,6 +10,17 @@ import {
 	type StrengthKind,
 	type StrengthSet
 } from '$lib/strength';
+
+export {
+	beginTimedWorkout,
+	clearWorkoutTimer,
+	ensureWorkoutTimerBaseline,
+	markWorkoutStarted,
+	markStrengthWorkoutStarted,
+	readWorkoutStarted,
+	readStrengthWorkoutStarted,
+	readWorkoutTimerBaselineSec
+} from '$lib/activity-workout-timer';
 
 /** Prescription vs logged work for starting a gym session from the plan. */
 export type StrengthWorkoutSeed = {
@@ -36,10 +49,6 @@ export function strengthNotesAtWorkoutStart(extra: string): string {
 
 export function strengthTargetsStorageKey(runId: number): string {
 	return `strength-targets:${runId}`;
-}
-
-export function strengthWorkoutStartedKey(runId: number): string {
-	return `strength-workout-started:${runId}`;
 }
 
 const PENDING_PLAN_KEY = 'strength-workout-pending';
@@ -87,40 +96,6 @@ export function loadStrengthTargets(runId: number): StrengthExercise[] | null {
 	} catch {
 		return null;
 	}
-}
-
-function strengthWorkoutTimerBaselineKey(runId: number): string {
-	return `strength-workout-timer-baseline:${runId}`;
-}
-
-export function readWorkoutTimerBaselineSec(runId: number): number {
-	if (typeof sessionStorage === 'undefined') return 0;
-	const raw = sessionStorage.getItem(strengthWorkoutTimerBaselineKey(runId));
-	if (raw == null) return 0;
-	const n = Number(raw);
-	return Number.isFinite(n) && n >= 0 ? n : 0;
-}
-
-/** Duration already on the activity when the workout timer starts (seconds). */
-export function ensureWorkoutTimerBaseline(runId: number, existingDurationSec: number): void {
-	if (typeof sessionStorage === 'undefined') return;
-	if (sessionStorage.getItem(strengthWorkoutTimerBaselineKey(runId)) != null) return;
-	const sec = Number.isFinite(existingDurationSec) && existingDurationSec >= 0 ? existingDurationSec : 0;
-	sessionStorage.setItem(strengthWorkoutTimerBaselineKey(runId), String(sec));
-}
-
-export function markStrengthWorkoutStarted(runId: number, startedAtMs = Date.now()): void {
-	if (typeof sessionStorage === 'undefined') return;
-	if (sessionStorage.getItem(strengthWorkoutStartedKey(runId)) != null) return;
-	sessionStorage.setItem(strengthWorkoutStartedKey(runId), String(startedAtMs));
-}
-
-export function readStrengthWorkoutStarted(runId: number): number | null {
-	if (typeof sessionStorage === 'undefined') return null;
-	const raw = sessionStorage.getItem(strengthWorkoutStartedKey(runId));
-	if (!raw) return null;
-	const n = Number(raw);
-	return Number.isFinite(n) ? n : null;
 }
 
 function strengthWorkoutSessionKey(runId: number): string {
@@ -194,7 +169,7 @@ export function beginWorkoutSession(
 			saveWorkoutSessionLog(runId, cloneStrengthExercises(seedFromNotes));
 		}
 	}
-	ensureWorkoutTimerBaseline(runId, existingDurationSec);
+	beginTimedWorkout(runId, existingDurationSec);
 }
 
 /** @deprecated use beginWorkoutSession */
@@ -202,12 +177,27 @@ export function resetWorkoutSession(runId: number): void {
 	beginWorkoutSession(runId, [], true);
 }
 
-export function clearWorkoutSessionKeys(runId: number): void {
+/** Clears strength in-progress log and timer. */
+export function clearStrengthWorkoutData(runId: number): void {
 	if (typeof sessionStorage === 'undefined') return;
 	sessionStorage.removeItem(strengthWorkoutSessionKey(runId));
 	sessionStorage.removeItem(strengthWorkoutExtraTargetsKey(runId));
-	sessionStorage.removeItem(strengthWorkoutStartedKey(runId));
-	sessionStorage.removeItem(strengthWorkoutTimerBaselineKey(runId));
+	sessionStorage.removeItem(strengthTargetsStorageKey(runId));
+	clearWorkoutTimer(runId);
+}
+
+/** Stop a live workout: timer, drafts, and banner state. */
+export function abandonWorkoutSession(runId: number): void {
+	clearStrengthWorkoutData(runId);
+	const active = readActiveWorkout();
+	if (active?.runId === runId) clearActiveWorkout();
+}
+
+/** Exit workout UI — timer only; strength set log is kept for resume. */
+export function clearWorkoutSessionKeys(runId: number): void {
+	clearWorkoutTimer(runId);
+	const active = readActiveWorkout();
+	if (active?.runId === runId) clearActiveWorkout();
 }
 
 export function workoutTargetList(

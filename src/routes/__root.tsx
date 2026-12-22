@@ -24,6 +24,7 @@ import {
 } from 'react';
 import '../app.css';
 import { Icon } from '../components/Icon';
+import { ActiveWorkoutBanner } from '../components/ActiveWorkoutBanner';
 import {
 	LiveLocationMenuItem,
 	LiveLocationShare,
@@ -176,6 +177,7 @@ function RootShell() {
 						</details>
 					</header>
 					<NetworkStatus />
+					<ActiveWorkoutBanner />
 					<LiveShareBanner />
 					<main data-app-scroll className={appScroll}>
 						<AppErrorBoundary>

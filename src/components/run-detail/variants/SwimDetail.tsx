@@ -1,4 +1,5 @@
 import { showsFeel, showsField } from '$lib/activity';
+import { parseDurationSeconds } from '$lib/format';
 import { cn } from '$lib/ui';
 import { Link } from '@tanstack/react-router';
 import { FuelTryLine } from '../../FuelParts';
@@ -7,13 +8,37 @@ import { FeelTile } from '../FeelTile';
 import type { ActivityDetailViewProps } from '../detail-types';
 import { DetailNotesPanel } from './DetailNotesPanel';
 import { DetailPrimaryMetrics } from './DetailPrimaryMetrics';
+import { TimedWorkoutPanel } from './TimedWorkoutPanel';
 
 export function SwimDetail(props: ActivityDetailViewProps) {
-	const { run: r, authed, patchRun, fuel, ritual, bodyRows, metric, metricSub, hrFill } = props;
+	const {
+		run: r,
+		authed,
+		patchRun,
+		fuel,
+		ritual,
+		bodyRows,
+		metric,
+		metricSub,
+		hrFill,
+		workout,
+		runSlug
+	} = props;
+
+	const inWorkout = Boolean(workout);
 
 	return (
 		<>
-			{!r.has_map && (
+			{inWorkout ? (
+				<TimedWorkoutPanel
+					runId={r.id}
+					runSlug={runSlug}
+					existingDurationSec={parseDurationSeconds(r.time) ?? 0}
+					authed={authed}
+					patchRun={patchRun}
+				/>
+			) : null}
+			{!r.has_map && !inWorkout && (
 				<p className={cn('text-muted', 'mb-4 text-[0.9rem]')}>
 					Pool or indoor swim — distance and time from your watch; no GPS route.
 				</p>

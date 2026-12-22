@@ -18,14 +18,19 @@ import {
 } from '$lib/server/functions';
 import { parseStrengthNotes } from '$lib/strength';
 import {
-	beginWorkoutSession,
-	clearWorkoutSessionKeys,
-	loadStrengthTargets
-} from '$lib/strength-workout';
+	activeWorkoutIsLive,
+	ACTIVE_WORKOUT_EVENT,
+	liveWorkoutImportSearch,
+	readActiveWorkout,
+	setActiveWorkout
+} from '$lib/activity-workout-active';
+import { beginTimedWorkout, markWorkoutStarted } from '$lib/activity-workout-timer';
+import { beginWorkoutSession, loadStrengthTargets } from '$lib/strength-workout';
 import { activityTitlePart } from '$lib/title';
 import { cn } from '$lib/ui';
 import { Link, useRouter, getRouteApi  } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
+import { CancelWorkoutConfirm } from '../CancelWorkoutConfirm';
 import { ActivityForm } from '../ActivityForm';
 import { EditButton, TrashIcon } from '../DeleteButton';
 import { FeelAiDialog } from '../FeelAiDialog';
@@ -77,6 +82,16 @@ export function RunDetail() {
 	const editing = authed && Boolean(editFromSearch);
 	const workout = Boolean(workoutFromSearch);
 	const strengthTargets = useMemo(() => loadStrengthTargets(r.id), [r.id]);
+
+	useEffect(() => {
+		if (workout && authed && !editing) {
+			void router.navigate({
+				to: '/import',
+				search: liveWorkoutImportSearch(r.slug),
+				replace: true
+			});
+		}
+	}, [workout, authed, editing, r.slug, router]);
 	/** False until a field in the edit form actually differs from its default. */
 	const [formDirty, setFormDirty] = useState(false);
 	useEffect(() => {
@@ -94,6 +109,18 @@ export function RunDetail() {
 	const [groupOpen, setGroupOpen] = useState(false);
 	const [groupPick, setGroupPick] = useState<number[]>([]);
 	const [downloading, setDownloading] = useState(false);
+	const [cancelWorkoutOpen, setCancelWorkoutOpen] = useState(false);
+	const [liveWorkoutForRun, setLiveWorkoutForRun] = useState(false);
+
+	useEffect(() => {
+		const sync = () => {
+			const active = readActiveWorkout();
+			setLiveWorkoutForRun(activeWorkoutIsLive(active) && active?.slug === r.slug);
+		};
+		sync();
+		window.addEventListener(ACTIVE_WORKOUT_EVENT, sync);
+		return () => window.removeEventListener(ACTIVE_WORKOUT_EVENT, sync);
+	}, [r.slug]);
 
 	const viewGearKind = gearKindForActivity(r.activity_type);
 	const viewGearMeta = gearMetaForActivity(r.activity_type);
@@ -120,6 +147,25 @@ export function RunDetail() {
 			to: '/runs/$slug',
 			params: { slug: r.slug },
 			search: { edit: true }
+		});
+	}
+
+	function openTrackWorkout() {
+		const durationSec = parseDurationSeconds(r.time) ?? 0;
+		if (isStrength) {
+			beginWorkoutSession(r.id, strength?.exercises ?? [], false, durationSec);
+		} else {
+			beginTimedWorkout(r.id, durationSec);
+		}
+		setActiveWorkout({
+			runId: r.id,
+			slug: r.slug,
+			activityType: r.activity_type || 'run'
+		});
+		markWorkoutStarted(r.id);
+		void router.navigate({
+			to: '/import',
+			search: liveWorkoutImportSearch(r.slug)
 		});
 	}
 
@@ -258,40 +304,21 @@ export function RunDetail() {
 												}
 											]
 										: []),
-									...(authed && isStrength && !workout
+									...(authed && !liveWorkoutForRun
 										? [
 												{
 													label: 'Track workout',
-													icon: <Icon name="strength" size={16} />,
-													onClick: () => {
-														beginWorkoutSession(
-															r.id,
-															strength?.exercises ?? [],
-															false,
-															parseDurationSeconds(r.time) ?? 0
-														);
-														void router.navigate({
-															to: '/runs/$slug',
-															params: { slug: r.slug },
-															search: { workout: true }
-														});
-													}
+													icon: <ActivityIcon type={r.activity_type} size={16} />,
+													onClick: openTrackWorkout
 												}
 											]
 										: []),
-									...(authed && isStrength && workout
+									...(authed && liveWorkoutForRun
 										? [
 												{
-													label: 'Exit workout mode',
+													label: 'Cancel workout',
 													icon: <Icon name="close" size={16} />,
-													onClick: () => {
-														clearWorkoutSessionKeys(r.id);
-														void router.navigate({
-															to: '/runs/$slug',
-															params: { slug: r.slug },
-															search: {}
-														});
-													}
+													onClick: () => setCancelWorkoutOpen(true)
 												}
 											]
 										: []),
@@ -504,6 +531,12 @@ export function RunDetail() {
 				gear={gear}
 				gearWear={gearWear}
 				onClose={() => setFeelAiOpen(false)}
+			/>
+			<CancelWorkoutConfirm
+				slug={r.slug}
+				run={r}
+				open={cancelWorkoutOpen}
+				onClose={() => setCancelWorkoutOpen(false)}
 			/>
 			{leaveGuard}
 			<ConfirmDialog

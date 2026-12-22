@@ -7,6 +7,8 @@ import {
 	formatStrengthNotes,
 	topSet
 } from '$lib/strength';
+import { liveWorkoutImportSearch, setActiveWorkout } from '$lib/activity-workout-active';
+import { markWorkoutStarted } from '$lib/activity-workout-timer';
 import { beginWorkoutSession } from '$lib/strength-workout';
 import { cn } from '$lib/ui';
 import { useNavigate } from '@tanstack/react-router';
@@ -49,10 +51,15 @@ export function StrengthDetail(props: ActivityDetailViewProps) {
 			false,
 			parseDurationSeconds(r.time) ?? 0
 		);
+		setActiveWorkout({
+			runId: r.id,
+			slug: runSlug,
+			activityType: r.activity_type || 'strength'
+		});
+		markWorkoutStarted(r.id);
 		void navigate({
-			to: '/runs/$slug',
-			params: { slug: runSlug },
-			search: { workout: true }
+			to: '/import',
+			search: liveWorkoutImportSearch(runSlug)
 		});
 	}
 

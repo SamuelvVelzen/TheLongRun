@@ -6,6 +6,7 @@ import {
 	type StrengthKind,
 	type StrengthSet
 } from '$lib/strength';
+import { clearActiveWorkout } from '$lib/activity-workout-active';
 import {
 	bumpDraftKg,
 	bumpDraftSet,
@@ -14,14 +15,10 @@ import {
 	draftKgAmount,
 	cloneStrengthExercises,
 	completeDraftSet,
-	ensureWorkoutTimerBaseline,
 	isDraftSetCompletable,
-	markStrengthWorkoutStarted,
 	newAdHocTarget,
-	readStrengthWorkoutStarted,
 	readWorkoutExtraTargets,
 	readWorkoutSessionLog,
-	readWorkoutTimerBaselineSec,
 	saveWorkoutExtraTargets,
 	saveWorkoutSessionLog,
 	workoutRowsWithoutPlan
@@ -29,8 +26,9 @@ import {
 import { cn } from '$lib/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useWorkoutElapsedSec } from '../useWorkoutElapsedSec';
 import { Icon } from '../../Icon';
-import { Button, Field, Panel, PanelTitle, SegmentedToggle } from '../../ui';
+import { Actions, Button, Field, Panel, PanelTitle, SegmentedToggle } from '../../ui';
 import { compactIconButtonClass } from '../../ui/IconButtons';
 
 function formatElapsed(totalSec: number): string {
@@ -66,7 +64,9 @@ export function StrengthWorkoutPanel({
 	existingDurationSec,
 	extra,
 	authed,
-	patchNotes
+	patchNotes,
+	onFinishNavigate,
+	onCancel
 }: {
 	runId: number;
 	runSlug: string;
@@ -82,9 +82,11 @@ export function StrengthWorkoutPanel({
 		extraText: string,
 		time?: string
 	) => Promise<void>;
+	onFinishNavigate?: () => void | Promise<void>;
+	onCancel?: () => void;
 }) {
 	const navigate = useNavigate();
-	const [tick, setTick] = useState(() => Date.now());
+	const elapsedSec = useWorkoutElapsedSec(runId, existingDurationSec, authed);
 	const [busy, setBusy] = useState(false);
 	const seeded = useRef(false);
 	const seedSnapshot = useRef(cloneStrengthExercises(existingExercises));
@@ -105,20 +107,6 @@ export function StrengthWorkoutPanel({
 		setSessionLog(log);
 		setExtraTargets(readWorkoutExtraTargets(runId));
 	}, [runId, existingExercises]);
-
-	useEffect(() => {
-		if (!authed) return;
-		ensureWorkoutTimerBaseline(runId, existingDurationSec);
-		markStrengthWorkoutStarted(runId);
-		const id = window.setInterval(() => setTick(Date.now()), 1000);
-		return () => window.clearInterval(id);
-	}, [authed, runId, existingDurationSec]);
-
-	const baselineSec = readWorkoutTimerBaselineSec(runId);
-	const startedAtMs = readStrengthWorkoutStarted(runId);
-	const sessionSec =
-		startedAtMs != null ? Math.max(0, Math.floor((tick - startedAtMs) / 1000)) : 0;
-	const elapsedSec = baselineSec + sessionSec;
 
 	const targets = useMemo(() => {
 		if (planTargets.length > 0) {
@@ -204,6 +192,11 @@ export function StrengthWorkoutPanel({
 			}
 			persistSession(next);
 			await patchNotes(next, extra, time);
+			clearActiveWorkout();
+			if (onFinishNavigate) {
+				await onFinishNavigate();
+				return;
+			}
 			void navigate({
 				to: '/coach',
 				search: { tab: 'debrief', id: String(runId) },
@@ -228,36 +221,13 @@ export function StrengthWorkoutPanel({
 	}
 
 	return (
-		<Panel className="mb-4">
-			<div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-				<div>
-					<PanelTitle className="m-0">Workout</PanelTitle>
-					<p className="m-0 mt-1 font-display text-[1.75rem] font-bold tabular-nums text-accent-fg">
-						{formatElapsed(elapsedSec)}
-					</p>
-					<p className="m-0 text-[0.82rem] text-muted">Session time</p>
-				</div>
-				{authed ? (
-					<div className="flex flex-wrap gap-2">
-						<Button
-							type="button"
-							variant="ghost"
-							onClick={() => {
-								void navigate({
-									to: '/runs/$slug',
-									params: { slug: runSlug },
-									search: { edit: true }
-								});
-							}}
-						>
-							Full edit
-						</Button>
-						<Button type="button" onClick={() => void finishWorkout()} disabled={busy} stickyPrimary>
-							Finish workout
-						</Button>
-					</div>
-				) : null}
-			</div>
+		<>
+			<Panel className="mb-4">
+				<PanelTitle className="m-0">Workout</PanelTitle>
+				<p className="m-0 mt-1 font-display text-[1.75rem] font-bold tabular-nums text-accent-fg">
+					{formatElapsed(elapsedSec)}
+				</p>
+				<p className="m-0 mb-4 text-[0.82rem] text-muted">Session time</p>
 
 			{authed ? (
 				<div className="mb-4 grid gap-2">
@@ -429,6 +399,32 @@ export function StrengthWorkoutPanel({
 					})}
 				</div>
 			)}
-		</Panel>
+			</Panel>
+			{authed ? (
+				<Actions sticky>
+					{onCancel ? (
+						<Button type="button" variant="ghost" onClick={onCancel}>
+							Cancel workout
+						</Button>
+					) : null}
+					<Button
+						type="button"
+						variant="ghost"
+						onClick={() => {
+							void navigate({
+								to: '/runs/$slug',
+								params: { slug: runSlug },
+								search: { edit: true }
+							});
+						}}
+					>
+						Full edit
+					</Button>
+					<Button type="button" onClick={() => void finishWorkout()} disabled={busy} stickyPrimary>
+						Finish workout
+					</Button>
+				</Actions>
+			) : null}
+		</>
 	);
 }

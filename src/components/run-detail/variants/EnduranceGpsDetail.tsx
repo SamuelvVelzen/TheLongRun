@@ -1,5 +1,6 @@
 import { showsFeel, showsField } from '$lib/activity';
 import { rowsToBodyScores } from '$lib/body-scores';
+import { parseDurationSeconds } from '$lib/format';
 import { cn } from '$lib/ui';
 import { lazy, Suspense } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -12,6 +13,7 @@ import { FeelTile } from '../FeelTile';
 import type { ActivityDetailViewProps } from '../detail-types';
 import { DetailNotesPanel } from './DetailNotesPanel';
 import { DetailPrimaryMetrics } from './DetailPrimaryMetrics';
+import { TimedWorkoutPanel } from './TimedWorkoutPanel';
 
 const RouteMap = lazy(() =>
 	import('../../RouteMap').then((m) => ({ default: m.RouteMap }))
@@ -42,11 +44,24 @@ export function EnduranceGpsDetail(props: ActivityDetailViewProps) {
 		routeId,
 		metric,
 		metricSub,
-		hrFill
+		hrFill,
+		workout,
+		runSlug
 	} = props;
+
+	const inWorkout = Boolean(workout);
 
 	return (
 		<>
+			{inWorkout ? (
+				<TimedWorkoutPanel
+					runId={r.id}
+					runSlug={runSlug}
+					existingDurationSec={parseDurationSeconds(r.time) ?? 0}
+					authed={authed}
+					patchRun={patchRun}
+				/>
+			) : null}
 			<DetailPrimaryMetrics
 				run={r}
 				metric={metric}
@@ -104,6 +119,8 @@ export function EnduranceGpsDetail(props: ActivityDetailViewProps) {
 				)}
 			</Metrics>
 
+			{inWorkout ? null : (
+				<>
 			<GpsRepair
 				runId={r.id}
 				slug={r.slug}
@@ -167,6 +184,8 @@ export function EnduranceGpsDetail(props: ActivityDetailViewProps) {
 						<FuelTryLine key={entry.id} entry={entry} showItem showPhase />
 					))}
 				</Panel>
+			)}
+				</>
 			)}
 
 			<DetailNotesPanel

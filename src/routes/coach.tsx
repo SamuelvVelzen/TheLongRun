@@ -32,6 +32,8 @@ function Coach() {
 							planData={parseCoachPlanData(data.planData)}
 							gear={debrief.gear}
 							gearWear={debrief.gearWear}
+							weatherHome={data.weatherHome}
+							habitRuns={data.habitRuns}
 						/>
 					);
 				}}

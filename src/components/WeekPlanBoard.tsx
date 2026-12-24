@@ -1,4 +1,3 @@
-import { StatusPill } from './ui';
 import { activityLabel } from '$lib/activity';
 import {
 	planDayKicker,
@@ -22,6 +21,7 @@ import {
 	PlanSessionRouteOpenLink,
 	type PlanRoutePickerMode
 } from './PlanSessionRoute';
+import { StatusPill } from './ui';
 
 function StatusBadge({
 	done,
@@ -122,7 +122,9 @@ function sessionSportLine(session: WeekSessionView): string {
 	const planned = sessionMeasureLabel(session);
 	const logged =
 		session.done && session.logDistanceKm != null ? `${session.logDistanceKm} km logged` : '';
-	return [activityLabel(session.activity_type ?? 'run'), planned, logged].filter(Boolean).join(' · ');
+	return [activityLabel(session.activity_type ?? 'run'), planned, logged]
+		.filter(Boolean)
+		.join(' · ');
 }
 
 export function PlannedSessionRow({
@@ -230,17 +232,15 @@ export function PlannedSessionRow({
 		/>
 	);
 	const statusOnly =
-		session.done || session.skipped || session.unlogged
-			? (
-					<StatusBadge
-						done={session.done}
-						skipped={session.skipped}
-						unlogged={session.unlogged}
-						isNext={false}
-						isToday={false}
-					/>
-				)
-			: null;
+		session.done || session.skipped || session.unlogged ? (
+			<StatusBadge
+				done={session.done}
+				skipped={session.skipped}
+				unlogged={session.unlogged}
+				isNext={false}
+				isToday={false}
+			/>
+		) : null;
 
 	const routeDialogs = (
 		<PlanSessionRoute
@@ -376,15 +376,45 @@ export function PlannedSessionRow({
 			{routeDialogs}
 		</>
 	);
-	return (
-		<div className={className}>
-			{body}
-		</div>
-	);
+	return <div className={className}>{body}</div>;
 }
 
 function isFinishedSession(session: WeekSessionView): boolean {
 	return session.done || session.skipped;
+}
+
+function completedSessionsToggleLabel(finishedCount: number, showCompleted: boolean): string {
+	if (showCompleted) return 'Hide completed';
+	if (finishedCount === 1) return 'Show 1 completed';
+	return `Show ${finishedCount} completed`;
+}
+
+function CompletedSessionsToggle({
+	finishedCount,
+	showCompleted,
+	onToggle,
+	className,
+	inline = false
+}: {
+	finishedCount: number;
+	showCompleted: boolean;
+	onToggle: () => void;
+	className?: string;
+	inline?: boolean;
+}) {
+	if (finishedCount <= 0) return null;
+	const button = (
+		<button
+			type="button"
+			className="appearance-none bg-transparent border-0 p-0 m-0 text-accent-fg font-semibold font-inherit cursor-pointer hover:underline underline-offset-2"
+			aria-expanded={showCompleted}
+			onClick={onToggle}
+		>
+			{completedSessionsToggleLabel(finishedCount, showCompleted)}
+		</button>
+	);
+	if (inline) return button;
+	return <p className={cn('text-muted m-0 text-[0.92rem]', className)}>{button}</p>;
 }
 
 export function WeekPlanBoard({
@@ -418,28 +448,30 @@ export function WeekPlanBoard({
 				<div className="mb-3 [&_h2]:text-[1.2rem] [&_h2]:font-bold [&_h2]:m-0 [&_p]:mt-1 [&_p]:mb-0 [&_p]:text-[0.92rem]">
 					<h2 id="week-plan-heading">{title ?? `Week ${view.week.week}`}</h2>
 					<p className={'text-muted'}>
-					{[view.week.dates, view.week.phase, view.week.focus].filter(Boolean).join(' · ')}
-					{view.unplanned.length ? ` · ${view.unplanned.length} unplanned logged` : ''}
-					{finishedCount > 0 && (
-						<>
-							{' · '}
-							<button
-								type="button"
-								className="appearance-none bg-transparent border-0 p-0 m-0 text-accent-fg font-semibold font-inherit cursor-pointer hover:underline underline-offset-2"
-								aria-expanded={showCompleted}
-								onClick={() => setShowCompleted((prev) => !prev)}
-							>
-								{showCompleted
-									? 'Hide completed'
-									: finishedCount === 1
-										? 'Show 1 completed'
-										: `Show ${finishedCount} completed`}
-							</button>
-						</>
-					)}
-				</p>
+						{[view.week.dates, view.week.phase, view.week.focus].filter(Boolean).join(' · ')}
+						{view.unplanned.length ? ` · ${view.unplanned.length} unplanned logged` : ''}
+						{finishedCount > 0 ? (
+							<>
+								{' · '}
+								<CompletedSessionsToggle
+									finishedCount={finishedCount}
+									showCompleted={showCompleted}
+									onToggle={() => setShowCompleted((prev) => !prev)}
+									inline
+								/>
+							</>
+						) : null}
+					</p>
 				</div>
 			)}
+			{embedded ? (
+				<CompletedSessionsToggle
+					finishedCount={finishedCount}
+					showCompleted={showCompleted}
+					onToggle={() => setShowCompleted((prev) => !prev)}
+					className="mb-2.5"
+				/>
+			) : null}
 			<div className="grid grid-cols-1 items-start gap-3 min-[720px]:grid-cols-2 min-[720px]:items-stretch">
 				{visibleDays.map((group) => {
 					const onlyUnplanned = group.sessions.length === 0 && group.unplanned.length > 0;
